@@ -163,7 +163,7 @@ public final class GreenscreenHammerFeature implements Feature {
             if (result.replaced() > 0) {
                 ctx.log()
                     .info(
-                        "[GreenscreenHammer] replaced an existing harvest tool on {}/{} metas",
+                        "[GreenscreenHammer] replaced an existing harvest tool or level on {}/{} metas",
                         result.replaced(),
                         META_COUNT);
             }
@@ -222,7 +222,7 @@ public final class GreenscreenHammerFeature implements Feature {
             return marked;
         }
 
-        /** Metas that already carried a harvest tool or level before this patch wrote. */
+        /** Metas whose prior harvest value differed from pickaxe level 0 and was overwritten. */
         int replaced() {
             return replaced;
         }

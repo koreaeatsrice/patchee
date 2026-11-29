@@ -431,7 +431,7 @@ public final class SelfTest {
         }
         Block block = Block.getBlockFromName(GreenscreenHammerFeature.REGISTRY_NAME);
         if (block == null) {
-            Patchee.LOG.info("[SelfTest] SKIP greenscreenhammer — ExtraUtilities is not installed");
+            Patchee.LOG.info("[SelfTest] SKIP greenscreenhammer — ExtraUtilities:greenscreen not found");
             return;
         }
         try {

@@ -155,6 +155,16 @@ class GreenscreenHammerTest {
     }
 
     @Test
+    void aPriorPickaxeWithANonZeroLevelIsReplaced() {
+        RecordingHarvest harvest = new RecordingHarvest();
+        harvest.priorToolFor = meta -> "pickaxe";
+        harvest.priorLevelFor = meta -> meta == 2 ? 1 : 0;
+        GreenscreenHammerFeature.ArmResult result = GreenscreenHammerFeature.markAllMetas(harvest);
+        assertEquals(16, result.marked());
+        assertEquals(1, result.replaced());
+    }
+
+    @Test
     void fullArmedLineKeepsTheStablePrefix() {
         assertEquals(
             "[GreenscreenHammer] ARMED - ExtraUtilities:greenscreen is marked pickaxe-harvestable on 16/16 metas "
