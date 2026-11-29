@@ -79,7 +79,7 @@ One line in `features/PatcheeFeatures.standard()`, in run order:
 registry.register(new DollyFeature())
 ```
 
-`PatcheeFeatures.java:18-34` registers the 17 features in the order they run, then freezes the registry. You do
+`PatcheeFeatures.java:18-36` registers the 18 features in the order they run, then freezes the registry. You do
 not edit `Config.java`, `CommonProxy.java` or `Patchee.java` for a plain feature: the config option, the boot
 banner field and the pipeline wiring are derived from the registry.
 

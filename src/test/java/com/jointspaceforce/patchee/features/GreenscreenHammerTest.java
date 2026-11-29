@@ -23,6 +23,9 @@ class GreenscreenHammerTest {
         assertEquals("enableGreenscreenHammer", feature.configKey());
         assertTrue(feature.defaultEnabled());
         assertEquals("com.rwtema.extrautils.block.BlockGreenScreen", feature.targetClass());
+        assertEquals(
+            "[GreenscreenHammer] ExtraUtilities is not installed - Lapis Caelestis hammer fix skipped",
+            feature.missingTargetMessage());
         assertEquals("ExtraUtilities:greenscreen", GreenscreenHammerFeature.REGISTRY_NAME);
         assertEquals(16, GreenscreenHammerFeature.META_COUNT);
     }
