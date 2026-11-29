@@ -23,6 +23,7 @@ public final class PatcheeFeatures {
             .register(new PollutionConfigFeature())
             .register(new LightOverlayFeature())
             .register(new AuroraBreakFeature())
+            .register(new GreenscreenHammerFeature())
             .register(new ArcticFurBreakFeature())
             .register(new TeamChunkCapFeature())
             .register(new PollutionVisualsFeature())
