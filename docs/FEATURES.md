@@ -42,7 +42,7 @@ The faster break is only seen on a client that has Patchee; the server half is w
 
 ## Lapis Caelestis
 
-ExtraUtilities' Lapis Caelestis block (`ExtraUtilities:greenscreen`, all 16 variants, Albus included) is marked pickaxe-harvestable on the server, so the Tinkers' Construct hammer's 3x3 area-mine includes it. Level 0 accepts any pickaxe and changes no drop rule for a stack that is not a pickaxe; a pickaxe now breaks it at the harvest-speed rate instead of the slower bare-hand rate. The block is found by registry name, so ExtraUtilities is not a hard dependency: absent, the log says the fix was skipped. Server-side only. Switch: `enableGreenscreenHammer`.
+ExtraUtilities' Lapis Caelestis block (`ExtraUtilities:greenscreen`, all 16 variants, Albus included) is marked pickaxe-harvestable on the server, so the Tinkers' Construct hammer's 3x3 area-mine includes it. Level 0 accepts any pickaxe and changes no drop rule for a stack that is not a pickaxe; on a client that runs Patchee a pickaxe now breaks it at the harvest-speed rate instead of the slower bare-hand rate, while a stock client keeps the old speed. The block is found by registry name, so ExtraUtilities is not a hard dependency: absent, the log says the fix was skipped. The hammer fix needs nothing on the client; only the faster break does. Switch: `enableGreenscreenHammer`.
 
 ## ServerUtilities
 
