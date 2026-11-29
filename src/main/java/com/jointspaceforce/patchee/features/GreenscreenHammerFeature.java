@@ -153,19 +153,19 @@ public final class GreenscreenHammerFeature implements Feature {
                         failure.meta(),
                         failure.cause());
             }
-            if (result.replaced() > 0) {
-                ctx.log()
-                    .info(
-                        "[GreenscreenHammer] replaced an existing harvest tool on {}/{} metas",
-                        result.replaced(),
-                        META_COUNT);
-            }
             Outcome outcome = outcomeFor(result.marked());
             String armed = armedLine(result.marked(), materialName(block));
             if (outcome == Outcome.FAILED) {
                 ctx.log()
                     .error("[GreenscreenHammer] no meta of {} took the pickaxe tool - not armed", REGISTRY_NAME);
                 return outcome;
+            }
+            if (result.replaced() > 0) {
+                ctx.log()
+                    .info(
+                        "[GreenscreenHammer] replaced an existing harvest tool on {}/{} metas",
+                        result.replaced(),
+                        META_COUNT);
             }
             ctx.log()
                 .info(armed);
@@ -249,13 +249,13 @@ public final class GreenscreenHammerFeature implements Feature {
                 int previousLevel = harvest.getHarvestLevel(meta);
                 boolean hadHarvest = (previousTool != null && !previousTool.isEmpty()) || previousLevel > 0;
                 harvest.setHarvestLevel(PICKAXE, PICKAXE_LEVEL, meta);
-                if (hadHarvest) {
-                    replaced++;
-                }
                 String tool = harvest.getHarvestTool(meta);
                 int level = harvest.getHarvestLevel(meta);
                 if (PICKAXE.equals(tool) && level == PICKAXE_LEVEL) {
                     marked++;
+                    if (hadHarvest) {
+                        replaced++;
+                    }
                 } else {
                     failures.add(new MetaFailure(meta, "read back tool=" + tool + " level=" + level + " after write"));
                 }
