@@ -20,7 +20,7 @@ A server-side GT:NH (1.7.10) mod that fixes other mods at load time without touc
 - **Tinkers' mattock** — digs sand and snow at shovel speed, with drops.
 - **GregTech tanks and chests** — carrying a filled one gives no debuffs on a Patchee client; a stock client keeps GregTech's own.
 - **Glass cuts** — Chisel's Transparent Technical Block never cuts, but real glass still does.
-- **Lapis Caelestis** — ExtraUtilities' greenscreen block (16 variants) is area-mined by the Tinkers' Construct hammer; a pickaxe breaks it faster.
+- **Lapis Caelestis** — ExtraUtilities' greenscreen is area-mined by the Tinkers' Construct hammer; on a Patchee client a pickaxe breaks it faster.
 - **VeinMiner** — mines sand, clay and gravel only, 64 blocks per vein.
 - **NEI F7 overlay** — marks only pitch-dark blocks, on the client.
 - **Twilight Forest** — after the Snow Queen, aurora, deadrock and castle blocks break in 10 ticks.
