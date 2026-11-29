@@ -41,6 +41,7 @@ import com.jointspaceforce.patchee.features.FinalCastleBreakFeature;
 import com.jointspaceforce.patchee.features.FishTrapMovesFeature;
 import com.jointspaceforce.patchee.features.GlassBreak;
 import com.jointspaceforce.patchee.features.GlassBreakFeature;
+import com.jointspaceforce.patchee.features.GreenscreenHammerFeature;
 import com.jointspaceforce.patchee.features.SuperTankDecision;
 import com.jointspaceforce.patchee.features.TeamChunkCapFeature;
 import com.jointspaceforce.patchee.features.VeinConfigFeature;
@@ -136,6 +137,7 @@ public final class SelfTest {
         checkSuperTankDecision();
         checkVeinConfig(toggles, configDirectory);
         checkAuroraBreak(toggles);
+        checkGreenscreenHammer(toggles);
         checkArcticFurBreak(toggles);
         checkTeamChunkCap(toggles);
         checkFinalCastleBreak(toggles);
@@ -409,6 +411,55 @@ public final class SelfTest {
                 found == AuroraBreakFeature.AURORA_FIELDS.length && gateFound);
         } catch (Exception | LinkageError e) {
             Patchee.LOG.error("[SelfTest] FAIL aurora break floor setup crashed", e);
+            failed++;
+        }
+    }
+
+    // ---- 4b. ExtraUtilities Lapis Caelestis hammer (GreenscreenHammer) ----
+
+    /**
+     * The hammer fix: with the feature on and the block installed, every one of
+     * the 16 metadata variants must read back as tool=pickaxe AND level=0. The
+     * level matters as much as the tool: ForgeHooks.canHarvestBlock compares it, so
+     * a pickaxe tool with a level above 0 would not let a level-0 pickaxe drop it.
+     * A missing block is an honest SKIP, never a pass.
+     */
+    private void checkGreenscreenHammer(Toggles toggles) {
+        if (!toggles.featureEnabled(GreenscreenHammerFeature.ID)) {
+            Patchee.LOG.info("[SelfTest] SKIP greenscreenhammer — feature disabled in config");
+            return;
+        }
+        Block block = Block.getBlockFromName(GreenscreenHammerFeature.REGISTRY_NAME);
+        if (block == null) {
+            Patchee.LOG.info("[SelfTest] SKIP greenscreenhammer — ExtraUtilities is not installed");
+            return;
+        }
+        try {
+            int marked = 0;
+            StringBuilder misses = new StringBuilder();
+            for (int meta = 0; meta < GreenscreenHammerFeature.META_COUNT; meta++) {
+                String tool = block.getHarvestTool(meta);
+                int level = block.getHarvestLevel(meta);
+                if (GreenscreenHammerFeature.PICKAXE.equals(tool) && level == GreenscreenHammerFeature.PICKAXE_LEVEL) {
+                    marked++;
+                } else {
+                    misses.append(" meta ")
+                        .append(meta)
+                        .append("=tool:")
+                        .append(tool)
+                        .append("/level:")
+                        .append(level);
+                }
+            }
+            check(
+                "greenscreenhammer: " + marked
+                    + "/"
+                    + GreenscreenHammerFeature.META_COUNT
+                    + " metas pickaxe level 0"
+                    + misses,
+                marked == GreenscreenHammerFeature.META_COUNT);
+        } catch (Exception | LinkageError failure) {
+            Patchee.LOG.error("[SelfTest] FAIL greenscreenhammer setup crashed", failure);
             failed++;
         }
     }

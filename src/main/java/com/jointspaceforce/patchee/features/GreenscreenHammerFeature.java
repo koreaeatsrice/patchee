@@ -1,5 +1,6 @@
 package com.jointspaceforce.patchee.features;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -9,8 +10,6 @@ import com.jointspaceforce.patchee.core.Feature;
 import com.jointspaceforce.patchee.core.Outcome;
 import com.jointspaceforce.patchee.core.Step;
 import com.jointspaceforce.patchee.core.Steps;
-
-import cpw.mods.fml.common.registry.GameRegistry;
 
 /**
  * Makes the ExtraUtilities Lapis Caelestis block ({@code ExtraUtilities:greenscreen},
@@ -25,14 +24,18 @@ import cpw.mods.fml.common.registry.GameRegistry;
  * {@code Block.setHarvestLevel("pickaxe", 0, meta)} makes the first test true.
  * Level {@code 0} accepts any pickaxe and changes no drop rule for a stack that
  * is not a pickaxe: the harvest check then falls back to the very same
- * {@code player.canHarvestBlock(block)} an unset tool took.
+ * {@code player.canHarvestBlock(block)} an unset tool took. The same level is
+ * what {@code ForgeHooks.canHarvestBlock} compares, so the read-back asserts
+ * both the tool and the level.
  *
  * <p>
  * Every metadata variant is marked, meta 0 (Albus) included. The block is
- * resolved by its registry name, with the split
- * {@code GameRegistry.findBlock("ExtraUtilities", "greenscreen")} lookup as the
- * fallback, so Patchee links nothing against ExtraUtilities. The arm step reads
- * each meta's tool back and reports what really took, never what was written.
+ * resolved once, by {@link Block#getBlockFromName(String)}, and the resolved
+ * class must be {@code BlockGreenScreen}; a different block holding that name is
+ * reported and left alone. Patchee links nothing against ExtraUtilities. The
+ * arm step reads each meta's tool and level back and reports what really took,
+ * never what was written: every variant that did not take is named with its
+ * cause in one WARN line, and a partial take says {@code ARMED (partial)}.
  */
 public final class GreenscreenHammerFeature implements Feature {
 
@@ -41,20 +44,16 @@ public final class GreenscreenHammerFeature implements Feature {
     /** The full registry name; the mod-id case matters. */
     public static final String REGISTRY_NAME = "ExtraUtilities:greenscreen";
 
-    /** The fallback lookup, split the way {@code GameRegistry.findBlock} wants it. */
-    static final String MOD_ID = "ExtraUtilities";
-    static final String BLOCK_NAME = "greenscreen";
-
     private static final String TARGET_CLASS = "com.rwtema.extrautils.block.BlockGreenScreen";
 
     /** The tool the Tinkers' Construct hammer's 3x3 pass tests for. */
-    static final String PICKAXE = "pickaxe";
+    public static final String PICKAXE = "pickaxe";
 
-    /** Any pickaxe qualifies; the level only has to exist so the tool is reported. */
-    static final int PICKAXE_LEVEL = 0;
+    /** Any pickaxe qualifies; the level is also what the drop gate compares. */
+    public static final int PICKAXE_LEVEL = 0;
 
     /** Lapis Caelestis has 16 metadata variants; meta 0 is Albus. */
-    static final int META_COUNT = 16;
+    public static final int META_COUNT = 16;
 
     @Override
     public String id() {
@@ -106,19 +105,29 @@ public final class GreenscreenHammerFeature implements Feature {
     }
 
     /**
-     * Step one: resolve the block by registry name, then by the split mod-id/name
-     * lookup. Nothing found means there is nothing to arm, and a boot line
-     * claiming otherwise would be wrong, so the feature fails loudly.
+     * Step one: resolve the block once, by registry name, and refuse anything
+     * that is not the block this patch was written for. Patching a different
+     * block that happens to hold the name would be a silent mispatch, so it is
+     * an ERROR and the feature fails.
      */
     private Step resolveBlock(Block[] target) {
         return ctx -> {
             Block block = Block.getBlockFromName(REGISTRY_NAME);
             if (block == null) {
-                block = GameRegistry.findBlock(MOD_ID, BLOCK_NAME);
-            }
-            if (block == null) {
                 ctx.log()
                     .error("[GreenscreenHammer] {} is missing - not arming", REGISTRY_NAME);
+                return Outcome.FAILED;
+            }
+            if (!TARGET_CLASS.equals(
+                block.getClass()
+                    .getName())) {
+                ctx.log()
+                    .error(
+                        "[GreenscreenHammer] {} resolves to {} instead of {} - not arming",
+                        REGISTRY_NAME,
+                        block.getClass()
+                            .getName(),
+                        TARGET_CLASS);
                 return Outcome.FAILED;
             }
             target[0] = block;
@@ -128,74 +137,141 @@ public final class GreenscreenHammerFeature implements Feature {
 
     /**
      * Step two: mark every metadata variant pickaxe-harvestable, read the tool
-     * back, and report one ARMED line. Zero variants taking the tool is a hard
-     * failure; a partial take is a warning and the rest is left uncovered, which
-     * the ARMED counts make visible.
+     * and level back, and report one ARMED line. Every variant that did not take
+     * gets its own WARN with the cause. Zero variants taking the tool is a hard
+     * failure with no ARMED line; a partial take says {@code ARMED (partial)} so
+     * a skimmed log cannot read it as full success.
      */
     private Step armBlock(Block[] target) {
         return ctx -> {
             Block block = target[0];
-            int marked = markBlock(block);
-            if (marked == 0) {
-                ctx.log()
-                    .error("[GreenscreenHammer] no meta of {} took the pickaxe tool - not armed", REGISTRY_NAME);
-                return Outcome.FAILED;
-            }
-            if (marked < META_COUNT) {
+            ArmResult result = markBlock(block);
+            for (MetaFailure failure : result.failures()) {
                 ctx.log()
                     .warn(
-                        "[GreenscreenHammer] only {}/{} metas of {} took the pickaxe tool - the Tinkers' hammer "
-                            + "will skip the rest",
-                        marked,
-                        META_COUNT,
-                        REGISTRY_NAME);
+                        "[GreenscreenHammer] meta {} not marked pickaxe-harvestable - {}",
+                        failure.meta(),
+                        failure.cause());
+            }
+            if (result.replaced() > 0) {
+                ctx.log()
+                    .info(
+                        "[GreenscreenHammer] replaced an existing harvest tool on {}/{} metas",
+                        result.replaced(),
+                        META_COUNT);
+            }
+            Outcome outcome = outcomeFor(result.marked());
+            String armed = armedLine(result.marked(), materialName(block));
+            if (outcome == Outcome.FAILED) {
+                ctx.log()
+                    .error("[GreenscreenHammer] no meta of {} took the pickaxe tool - not armed", REGISTRY_NAME);
+                return outcome;
             }
             ctx.log()
-                .info(
-                    "[GreenscreenHammer] ARMED - {} marked pickaxe-harvestable on {}/{} metas (material={}) so the "
-                        + "Tinkers' Construct hammer's 3x3 area-mine works",
-                    REGISTRY_NAME,
-                    marked,
-                    META_COUNT,
-                    materialName(block));
-            return Outcome.APPLIED;
+                .info(armed);
+            return outcome;
         };
     }
 
-    /** The two calls the arm step makes on a block; no game types, so the loop is unit-tested. */
+    /** The three calls the arm step makes on a block; no game types, so the loop is unit-tested. */
     interface MetaHarvest {
 
         void setHarvestLevel(String tool, int level, int meta);
 
         String getHarvestTool(int meta);
+
+        int getHarvestLevel(int meta);
+    }
+
+    /** One metadata variant that did not take the tool, and why. */
+    static final class MetaFailure {
+
+        private final int meta;
+        private final String cause;
+
+        MetaFailure(int meta, String cause) {
+            this.meta = meta;
+            this.cause = cause;
+        }
+
+        int meta() {
+            return meta;
+        }
+
+        /** The exception's class and message, or what the read-back actually saw. */
+        String cause() {
+            return cause;
+        }
+    }
+
+    /** What the arm loop really achieved: the read-back count plus every variant that failed. */
+    static final class ArmResult {
+
+        private final int marked;
+        private final int replaced;
+        private final List<MetaFailure> failures;
+
+        ArmResult(int marked, int replaced, List<MetaFailure> failures) {
+            this.marked = marked;
+            this.replaced = replaced;
+            this.failures = Collections.unmodifiableList(new ArrayList<>(failures));
+        }
+
+        /** Metas that read back as tool=pickaxe AND level=0 after the write. */
+        int marked() {
+            return marked;
+        }
+
+        /** Metas that already carried a harvest tool or level before this patch wrote. */
+        int replaced() {
+            return replaced;
+        }
+
+        List<MetaFailure> failures() {
+            return failures;
+        }
     }
 
     /**
-     * Marks all {@link #META_COUNT} variants with the pickaxe tool and returns
-     * how many <b>read back</b> as pickaxe-harvestable. A variant whose write or
-     * read throws is not counted, but it never stops the other variants.
+     * Marks all {@link #META_COUNT} variants and returns what actually took:
+     * a variant counts only when it reads back as {@link #PICKAXE} at
+     * {@link #PICKAXE_LEVEL}. A variant whose prior read, write or read-back
+     * throws, or whose read-back disagrees, is reported in the failure list and
+     * never stops the other variants.
      */
-    static int markAllMetas(MetaHarvest harvest) {
+    static ArmResult markAllMetas(MetaHarvest harvest) {
         int marked = 0;
+        int replaced = 0;
+        List<MetaFailure> failures = new ArrayList<>();
         for (int meta = 0; meta < META_COUNT; meta++) {
             try {
-                harvest.setHarvestLevel(PICKAXE, PICKAXE_LEVEL, meta);
-            } catch (Throwable unsupported) {
-                continue; // the read-back below cannot count a write that never landed
-            }
-            try {
-                if (PICKAXE.equals(harvest.getHarvestTool(meta))) {
-                    marked++;
+                String previousTool = harvest.getHarvestTool(meta);
+                int previousLevel = harvest.getHarvestLevel(meta);
+                if ((previousTool != null && !previousTool.isEmpty()) || previousLevel > 0) {
+                    replaced++;
                 }
-            } catch (Throwable unreadable) {
-                // a variant that cannot report its tool is not covered
+                harvest.setHarvestLevel(PICKAXE, PICKAXE_LEVEL, meta);
+                String tool = harvest.getHarvestTool(meta);
+                int level = harvest.getHarvestLevel(meta);
+                if (PICKAXE.equals(tool) && level == PICKAXE_LEVEL) {
+                    marked++;
+                } else {
+                    failures.add(new MetaFailure(meta, "read back tool=" + tool + " level=" + level + " after write"));
+                }
+            } catch (Throwable unsupported) {
+                failures.add(
+                    new MetaFailure(
+                        meta,
+                        unsupported.getClass()
+                            .getName() + ": "
+                            + unsupported.getMessage()));
             }
         }
-        return marked;
+        return new ArmResult(marked, replaced, failures);
     }
 
     /** The real-block adapter for {@link #markAllMetas(MetaHarvest)}. */
-    static int markBlock(final Block block) {
+    static ArmResult markBlock(final Block block) {
         return markAllMetas(new MetaHarvest() {
 
             @Override
@@ -207,7 +283,44 @@ public final class GreenscreenHammerFeature implements Feature {
             public String getHarvestTool(int meta) {
                 return block.getHarvestTool(meta);
             }
+
+            @Override
+            public int getHarvestLevel(int meta) {
+                return block.getHarvestLevel(meta);
+            }
         });
+    }
+
+    /** Zero marked metas cannot be armed; anything else is a take, full or partial. */
+    static Outcome outcomeFor(int marked) {
+        return marked == 0 ? Outcome.FAILED : Outcome.APPLIED;
+    }
+
+    /**
+     * The one ARMED line, or {@code null} when nothing took. A partial take is
+     * labelled {@code ARMED (partial)} and says how many metas keep the old rule.
+     */
+    static String armedLine(int marked, String material) {
+        if (marked == 0) {
+            return null;
+        }
+        if (marked < META_COUNT) {
+            return String.format(
+                "[GreenscreenHammer] ARMED (partial) - %s is marked pickaxe-harvestable on %d/%d metas (material=%s); "
+                    + "the Tinkers' Construct hammer's 3x3 area-mine still skips %d meta(s)",
+                REGISTRY_NAME,
+                marked,
+                META_COUNT,
+                material,
+                META_COUNT - marked);
+        }
+        return String.format(
+            "[GreenscreenHammer] ARMED - %s is marked pickaxe-harvestable on %d/%d metas (material=%s) so the "
+                + "Tinkers' Construct hammer's 3x3 area-mine works",
+            REGISTRY_NAME,
+            marked,
+            META_COUNT,
+            material);
     }
 
     /** The material's class name, as the ARMED line reports it; never throws. */
