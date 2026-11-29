@@ -117,6 +117,25 @@ class GreenscreenHammerTest {
     }
 
     @Test
+    void aPriorLevelAloneCountsAsReplaced() {
+        RecordingHarvest harvest = new RecordingHarvest();
+        harvest.priorLevelFor = meta -> meta == 9 ? 2 : 0;
+        GreenscreenHammerFeature.ArmResult result = GreenscreenHammerFeature.markAllMetas(harvest);
+        assertEquals(16, result.marked());
+        assertEquals(1, result.replaced());
+    }
+
+    @Test
+    void aFailedWriteIsNotCountedAsReplaced() {
+        RecordingHarvest harvest = new RecordingHarvest();
+        harvest.priorToolFor = meta -> meta == 5 ? "shovel" : null;
+        harvest.failWriteAt = 5;
+        GreenscreenHammerFeature.ArmResult result = GreenscreenHammerFeature.markAllMetas(harvest);
+        assertEquals(15, result.marked());
+        assertEquals(0, result.replaced());
+    }
+
+    @Test
     void fullArmedLineKeepsTheStablePrefix() {
         assertEquals(
             "[GreenscreenHammer] ARMED - ExtraUtilities:greenscreen is marked pickaxe-harvestable on 16/16 metas "
@@ -153,6 +172,7 @@ class GreenscreenHammerTest {
         final List<Integer> read = new ArrayList<>();
         int failWriteAt = -1;
         IntFunction<String> priorToolFor = meta -> null;
+        IntFunction<Integer> priorLevelFor = meta -> 0;
         IntFunction<String> toolFor = meta -> "pickaxe";
         IntFunction<Integer> levelFor = meta -> 0;
 
@@ -175,7 +195,7 @@ class GreenscreenHammerTest {
 
         @Override
         public int getHarvestLevel(int meta) {
-            return written.contains(Integer.valueOf(meta)) ? levelFor.apply(meta) : 0;
+            return written.contains(Integer.valueOf(meta)) ? levelFor.apply(meta) : priorLevelFor.apply(meta);
         }
     }
 }

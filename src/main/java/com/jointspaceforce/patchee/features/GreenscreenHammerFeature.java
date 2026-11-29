@@ -247,10 +247,11 @@ public final class GreenscreenHammerFeature implements Feature {
             try {
                 String previousTool = harvest.getHarvestTool(meta);
                 int previousLevel = harvest.getHarvestLevel(meta);
-                if ((previousTool != null && !previousTool.isEmpty()) || previousLevel > 0) {
+                boolean hadHarvest = (previousTool != null && !previousTool.isEmpty()) || previousLevel > 0;
+                harvest.setHarvestLevel(PICKAXE, PICKAXE_LEVEL, meta);
+                if (hadHarvest) {
                     replaced++;
                 }
-                harvest.setHarvestLevel(PICKAXE, PICKAXE_LEVEL, meta);
                 String tool = harvest.getHarvestTool(meta);
                 int level = harvest.getHarvestLevel(meta);
                 if (PICKAXE.equals(tool) && level == PICKAXE_LEVEL) {
