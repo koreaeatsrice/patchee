@@ -1,7 +1,6 @@
 package com.jointspaceforce.patchee.features;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -186,11 +185,10 @@ class GreenscreenHammerTest {
 
     @Test
     void partialResultIsLabelledPartial() {
-        String line = GreenscreenHammerFeature.armedLine(15, "MaterialRock");
-        assertTrue(line.startsWith("[GreenscreenHammer] ARMED (partial) - "));
-        assertTrue(line.contains("15/16 metas"));
-        assertTrue(line.contains("still skips 1 meta"));
-        assertFalse(line.contains("area-mine works"));
+        assertEquals(
+            "[GreenscreenHammer] ARMED (partial) - ExtraUtilities:greenscreen is marked pickaxe-harvestable on 15/16 "
+                + "metas (material=MaterialRock); the Tinkers' Construct hammer's 3x3 area-mine still skips 1 meta(s)",
+            GreenscreenHammerFeature.armedLine(15, "MaterialRock"));
     }
 
     /** Records the three calls the feature makes; it reports the tool only when told to. */

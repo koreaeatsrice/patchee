@@ -69,13 +69,13 @@ If the server's or a client's existing `config/patchee.cfg` already says `enable
 - A line that quotes a mod as not installed — for example **`[VeinConfig] VeinMiner not installed — skipped`** — is fine — it just means that mod is not in your pack.
 - A line that says **`failed — … left unchanged`** means the other mod changed shape. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
-**Extra check (optional):** in the settings file set `runSelfTest=true`, restart once and look for:
+**Extra check (optional):** in the settings file set `runSelfTest=true`, restart once and look for a line like:
 
 ```
-[SelfTest] result: 28 passed, 0 failed
+[SelfTest] result: <N> passed, 0 failed
 ```
 
-The exact total depends on which mods are installed. On this pack it is **28** with VeinMiner and **23** without it (with no VeinMiner there is nothing to check for it — those checks are skipped, which is normal). Seven of the checks are the Fish Trap: 3 need HarvestCraft, and 4 more need InventoryBogoSorter. Four check the ServerUtilities team cap and are skipped (with a note) when ServerUtilities is not installed. A missing mod is a **SKIP**, never a FAIL. One of them is the glass-cut fix, which is skipped when Blood Arsenal is not installed.
+The exact total depends on which mods are installed, so `<N>` will differ from one pack to the next; what matters is **`0 failed`**. Seven of the checks are the Fish Trap: 3 need HarvestCraft, and 4 more need InventoryBogoSorter. The ServerUtilities team-cap checks are skipped (with a note) when ServerUtilities is not installed. A missing mod is a **SKIP**, never a FAIL. One of them is the glass-cut fix, which is skipped when Blood Arsenal is not installed.
 
 Then set it back to `false`. Settings explained: [SETTINGS.md](../SETTINGS.md).
 
