@@ -13,8 +13,9 @@ The Tinkers' Construct mattock digs sand and snow at shovel speed, and the drops
 ## GregTech tanks and chests
 
 The four effects (hunger, slow legs, slow mining, weakness) are cleared for a player whose client also runs
-Patchee. A client without Patchee is never touched: it keeps GregTech's own debuff, which fades on GregTech's timer
-(up to ten minutes after the tank is put down). An empty tank never gave effects. There is no packet channel, so
+Patchee, while a Super Tank or Super Chest is carried — empty or full. GregTech's own potion lasts up to ten
+minutes, so an emptied tank used to keep the debuff after its contents were gone. A client without Patchee is
+never touched: it keeps GregTech's own debuff, which fades on GregTech's timer. There is no packet channel, so
 clients stay optional. Switch: `enableSuperTankFix`.
 
 ## Glass cuts

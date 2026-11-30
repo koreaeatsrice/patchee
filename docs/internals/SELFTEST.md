@@ -40,7 +40,7 @@ The checks are grouped by feature area and call one after another in `runChecks`
 |---|---|
 | Dolly gate | Runs JABBA's own final loop against the live `classExtensions` list, and requires a natural hive and a furnace to stay refused (`SelfTest.java:157-230`). |
 | Mattock | Reads the live shovel-material array and checks the shovel material is present once. |
-| SuperTankFix | Calls `SuperTankDecision.shouldClear` with plain booleans: the rule is a pure function, a Patchee client clears and a local client clears, while a stock client, a player carrying nothing and a player with no effects are left alone. The armed flag is reported by the feature's own arm line. |
+| SuperTankFix | Calls `SuperTankDecision.shouldClear` with plain booleans: the rule is a pure function, a Patchee client clears and a local client clears, while a stock client, a player carrying nothing and a player with no effects are left alone. The armed flag is reported by the feature's own arm line. It also checks the carried-item rule with plain strings: GT's `ItemMachines` at metas 130-139 counts as a Super Tank or Super Chest even with no contents, while another GT machine and another mod's item do not. |
 | VeinConfig | Checks the written VeinMiner files, then re-reads them. |
 | Aurora break | Runs the break-speed decision on a synthetic player and block. |
 | Arctic fur break | The same for the fur set. |
