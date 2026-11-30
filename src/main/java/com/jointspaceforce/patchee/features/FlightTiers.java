@@ -22,9 +22,9 @@ package com.jointspaceforce.patchee.features;
  * </ol>
  *
  * <p>
- * Order matters: the ladder must <b>ascend</b>. The Quantum is the better suit
- * than the Advanced Nano and slower than creative flight; it must never fall
- * outside that pair.
+ * Order matters: the ladder must <b>ascend</b>. The Quantum is the better suit:
+ * faster than the Advanced Nano and slower than creative flight. It must never
+ * fall outside that pair.
  *
  * <p>
  * {@code ItemGraviChestPlate} is a different item with its own creative-flight

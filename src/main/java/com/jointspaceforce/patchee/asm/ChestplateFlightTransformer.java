@@ -101,7 +101,9 @@ public class ChestplateFlightTransformer implements IClassTransformer {
                     LOG.info(
                         "[ChestplateHoverLift] patched {} — in hover mode, jump rises and sneak sinks at {} per "
                             + "tick (5.75 blocks a second), halfway between the Advanced Nano's stock {} and creative "
-                            + "flight's 0.375, so the Quantum sits between them on the ladder "
+                            + "flight's "
+                            + FlightTiers.CREATIVE_FLIGHT_CLIMB
+                            + ", so the Quantum sits between them on the ladder "
                             + "(IC2's own clamps were {} and {}). Switches from {}",
                         className,
                         ChestplateFlight.hoverAscentTarget(),

@@ -122,8 +122,8 @@ how the synthetic unit-test shape is checked against the real class.
 
 It checks, on the live bytes:
 
-1. the class is patched: the jump clamp holds `+0.2875` (the midpoint of the
-   Advanced Nano's `0.2` and creative's `0.375`), and `0.2875f` appears once in
+1. the class is patched: the jump clamp holds `+0.2875` (5.75 blocks a second,
+   halfway between the Advanced Nano's `0.2` / 4 and creative's `0.375` / 7.5), and `0.2875f` appears once in
    the patched method, stored by the following `fstore` — the tool anchors that
    store to the jump site (`isJumpKeyDown -> ifeq -> ldc 0.2875 -> fstore`) and
    requires the injected `-0.2875f` store to sit before the sneak branch's join

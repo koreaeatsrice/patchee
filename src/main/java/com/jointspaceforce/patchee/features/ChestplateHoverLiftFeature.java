@@ -138,7 +138,9 @@ public final class ChestplateHoverLiftFeature implements Feature {
             ctx.log()
                 .info(
                     "[ChestplateHoverLift] armed — in hover mode, jump rises and sneak sinks at {} per tick (5.75 blocks "
-                        + "a second), halfway between the Advanced Nano's stock {} and creative flight's 0.375, so the "
+                        + "a second), halfway between the Advanced Nano's stock {} and creative flight's "
+                        + FlightTiers.CREATIVE_FLIGHT_CLIMB
+                        + ", so the "
                         + "Quantum sits between them on the ladder (IC2's stock "
                         + "was {} up, {} down with sneak); applied on both sides (the server's key copy is one tick "
                         + "late)",
