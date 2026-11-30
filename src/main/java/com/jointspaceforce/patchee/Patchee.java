@@ -29,11 +29,12 @@ import cpw.mods.fml.common.event.FMLServerStartedEvent;
  * behaviour changes.
  *
  * <p>
- * 3. <b>GregTech Super Tanks and Super Chests.</b> A filled one applies four
- * potion effects to whoever carries it. The server clears them only for a player
- * whose client also listed Patchee in the FML handshake; Patchee's client half
- * clears them locally. A stock client is never touched and keeps GregTech's own
- * debuff and timer ({@link com.jointspaceforce.patchee.features.SuperTankFeature}).
+ * 3. <b>GregTech Super Tanks and Super Chests.</b> A tank or chest with contents applies four
+ * potion effects to whoever carries it, and GregTech's potion outlives the contents by up to ten
+ * minutes, so Patchee clears them while the item is carried, empty or full. The server clears them
+ * only for a player whose client also listed Patchee in the FML handshake; Patchee's client half
+ * clears them locally. A stock client is never touched and keeps GregTech's own debuff and timer
+ * ({@link com.jointspaceforce.patchee.features.SuperTankFeature}).
  *
  * <p>
  * 4. <b>VeinMiner.</b> Patchee rewrites VeinMiner's own settings at every
