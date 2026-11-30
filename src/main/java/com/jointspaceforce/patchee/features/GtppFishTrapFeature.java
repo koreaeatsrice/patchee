@@ -32,11 +32,16 @@ import com.jointspaceforce.patchee.core.Toggles;
  * {@link com.jointspaceforce.patchee.asm.FishTrapShiftClickTransformer}: the
  * broken body is replaced by {@link FishTrapShiftClick#transfer}, which does what
  * vanilla's {@code transferStackInSlot} does — drain the trap into the player's
- * inventory, and only ever drain the player's inventory into the trap's
- * outputs. The <b>sorter</b> half registers the trap's output grid with
- * InventoryBogoSorter here, so space+click, alt+click and ctrl+click work in the
- * trap's GUI too. BogoSorter's absence skips only the hotkeys: shift-click is
+ * inventory; the player-to-trap direction moves nothing because every output
+ * slot refuses input. The <b>sorter</b> half registers the trap's output grid
+ * with InventoryBogoSorter here, so space+click, alt+click and ctrl+click work in
+ * the trap's GUI too. BogoSorter's absence skips only the hotkeys: shift-click is
  * fixed by the transformer alone.
+ *
+ * <p>
+ * Step one loads the container class at post-init to register it with the
+ * sorter, and that load is what runs the rewrite. Without InventoryBogoSorter the
+ * class is first loaded when a trap opens, and the rewrite runs then.
  */
 public final class GtppFishTrapFeature implements Feature {
 
@@ -179,8 +184,11 @@ public final class GtppFishTrapFeature implements Feature {
      * class-load shift-click rewrite is in place.
      *
      * <p>
-     * The container class is normally loaded on the first trap open, long after
-     * postInit, so "not patched yet" is the normal case and is reported as
+     * With InventoryBogoSorter installed, step one has already loaded the
+     * container class at post-init to register it, and that load is what runs the
+     * rewrite, so the answer here is normally available. Without the sorter the
+     * class is first loaded when a trap opens, long after postInit, so "not
+     * patched yet" is then the normal case and is reported as
      * {@link Outcome#SKIPPED} — this step must not fail merely because the class
      * has not loaded. {@link Outcome#FAILED} is reserved for the transformer
      * having seen a shape it did not know and refused to touch.

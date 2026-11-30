@@ -113,16 +113,17 @@ public class FishTrapShiftClickTransformer implements IClassTransformer {
             case PATCHED:
                 // Publish the real outcome before the log line, so the feature's
                 // armed gate reflects the rewrite and not a bare class presence.
-                FishTrapShiftClick.markApplied();
+                // The bytes go too: the self-check proves the hook from them.
+                FishTrapShiftClick.markApplied(result.bytes());
                 LOG.info(
                     "[GtppFishTrap] patched {} - plain shift-click drains caught fish into the player's inventory "
-                        + "and the sorter's move hotkeys work here ({}; switches from {})",
+                        + "({}; switches from {})",
                     className,
                     result.methodName(),
                     source);
                 return result.bytes();
             case ALREADY_PATCHED:
-                FishTrapShiftClick.markApplied();
+                FishTrapShiftClick.markApplied(original);
                 LOG.info(
                     "[GtppFishTrap] {} already carries this patch - nothing to do (switches from {})",
                     className,
@@ -235,6 +236,8 @@ public class FishTrapShiftClickTransformer implements IClassTransformer {
         transfer.localVariables = null;
         transfer.visibleLocalVariableAnnotations = null;
         transfer.invisibleLocalVariableAnnotations = null;
+        transfer.visibleTypeAnnotations = null;
+        transfer.invisibleTypeAnnotations = null;
         transfer.attrs = null;
 
         InsnList body = transfer.instructions;

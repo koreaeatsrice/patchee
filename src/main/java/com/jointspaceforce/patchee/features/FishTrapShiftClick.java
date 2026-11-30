@@ -1,5 +1,6 @@
 package com.jointspaceforce.patchee.features;
 
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.util.List;
 
@@ -10,6 +11,11 @@ import net.minecraft.item.ItemStack;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
 
 /**
  * The GT++ fish-trap shift-click hook: what
@@ -52,6 +58,8 @@ import org.apache.logging.log4j.Logger;
  * Never throws: this runs inside {@code Container.slotClick} on the server, so
  * a {@link Throwable} here must not take an inventory click down. Every failure
  * logs once and answers {@code null} — the same as "nothing was moved".
+ * {@link #declaresHook(Class)} is a diagnostic helper that reads class bytes and
+ * never throws either, so it is safe to call from a self-check at boot.
  */
 public final class FishTrapShiftClick {
 
@@ -91,6 +99,13 @@ public final class FishTrapShiftClick {
     /** True when the transformer really rewrote the container's shift-click. */
     private static volatile boolean applied = false;
 
+    /**
+     * The bytes the transformer handed back for the trap this boot, so
+     * {@link #declaresHook(Class)} can prove the hook call is really in them.
+     * The class-loader resource is the untouched jar, not the rewritten class.
+     */
+    private static volatile byte[] patchedClassBytes;
+
     /** True when the transformer saw a shape it did not know and refused to touch it. */
     private static volatile boolean refused = false;
 
@@ -111,6 +126,16 @@ public final class FishTrapShiftClick {
 
     /** Publish that the rewrite is in place (called by the transformer). */
     public static void markApplied() {
+        markApplied(null);
+    }
+
+    /**
+     * Publish that the rewrite is in place and keep the class bytes the loader was
+     * given (called by the transformer), so {@link #declaresHook(Class)} can check
+     * the real output instead of the untouched jar resource.
+     */
+    public static void markApplied(byte[] rewrittenBytes) {
+        patchedClassBytes = rewrittenBytes;
         applied = true;
         refused = false;
     }
@@ -119,6 +144,68 @@ public final class FishTrapShiftClick {
     public static void markRefused() {
         refused = true;
         applied = false;
+        patchedClassBytes = null;
+    }
+
+    /**
+     * True when the loaded container class really carries the hook call in its
+     * transfer method: the class-load rewrite landed and was not undone. Reads the
+     * bytes the transformer wrote, or the class-loader resource when nothing was
+     * recorded, instead of building a container — GT++'s constructor needs a live
+     * world.
+     */
+    public static boolean declaresHook(Class<?> containerClass) {
+        if (containerClass == null || !TARGET_CLASS.equals(containerClass.getName())) {
+            return false;
+        }
+        byte[] written = patchedClassBytes;
+        if (written != null) {
+            return carriesHook(written);
+        }
+        try (InputStream in = containerClass.getResourceAsStream("/" + TARGET_CLASS.replace('.', '/') + ".class")) {
+            if (in == null) {
+                return false;
+            }
+            ClassNode node = new ClassNode();
+            new ClassReader(in).accept(node, 0);
+            return carriesHook(node);
+        } catch (Throwable ignored) {
+            // Never throw from a diagnostic helper.
+        }
+        return false;
+    }
+
+    /** True when {@code classBytes} holds a call to the hook in the transfer method. */
+    private static boolean carriesHook(byte[] classBytes) {
+        try {
+            ClassNode node = new ClassNode();
+            new ClassReader(classBytes).accept(node, 0);
+            return carriesHook(node);
+        } catch (Throwable ignored) {
+            // Never throw from a diagnostic helper.
+            return false;
+        }
+    }
+
+    /** True when the parsed class holds a call to the hook in the transfer method. */
+    private static boolean carriesHook(ClassNode node) {
+        for (MethodNode method : node.methods) {
+            if (!TRANSFER_DESC.equals(method.desc)) {
+                continue;
+            }
+            if (!METHOD_NAME_SRG.equals(method.name) && !METHOD_NAME_MCP.equals(method.name)) {
+                continue;
+            }
+            for (AbstractInsnNode insn : method.instructions.toArray()) {
+                if (insn instanceof MethodInsnNode) {
+                    MethodInsnNode call = (MethodInsnNode) insn;
+                    if (HOOK_OWNER.equals(call.owner) && HOOK_NAME.equals(call.name) && HOOK_DESC.equals(call.desc)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -131,6 +218,7 @@ public final class FishTrapShiftClick {
         warned = false;
         mergeMethod = null;
         mergeLookupDone = false;
+        patchedClassBytes = null;
     }
 
     /**

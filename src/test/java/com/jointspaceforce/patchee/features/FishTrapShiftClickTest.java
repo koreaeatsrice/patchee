@@ -80,6 +80,56 @@ class FishTrapShiftClickTest {
     }
 
     @Test
+    void fullPlayerInventoryLeavesTheTrapAlone() {
+        FakeInventory trap = new FakeInventory(15);
+        FakeInventory player = new FakeInventory(36);
+        for (int i = 0; i < 36; i++) {
+            player.setInventorySlotContents(i, new ItemStack(APPLE, 64));
+        }
+        trap.setInventorySlotContents(0, new ItemStack(APPLE, 3));
+        Container container = new ContainerFishTrap(trap, player);
+
+        ItemStack moved = FishTrapShiftClick.transfer(container, null, 0);
+
+        assertNull(moved);
+        ItemStack stillInTrap = trap.getStackInSlot(0);
+        assertNotNull(stillInTrap);
+        assertEquals(3, stillInTrap.stackSize);
+        for (int i = 0; i < 36; i++) {
+            ItemStack held = player.getStackInSlot(i);
+            assertNotNull(held);
+            assertEquals(64, held.stackSize);
+            assertEquals(APPLE, held.getItem());
+        }
+    }
+
+    @Test
+    void partialMergeKeepsEveryItem() {
+        FakeInventory trap = new FakeInventory(15);
+        FakeInventory player = new FakeInventory(36);
+        // Container slot 50 maps to hotbar index 8: the first player slot a
+        // reverse merge visits, and the only one with room — the other 35 are
+        // full, so vanilla's merge cannot park the leftover in an empty slot.
+        for (int i = 0; i < 36; i++) {
+            player.setInventorySlotContents(i, new ItemStack(APPLE, i == 8 ? 60 : 64));
+        }
+        trap.setInventorySlotContents(0, new ItemStack(APPLE, 10));
+        Container container = new ContainerFishTrap(trap, player);
+
+        ItemStack moved = FishTrapShiftClick.transfer(container, null, 0);
+
+        assertNotNull(moved);
+        assertEquals(10, moved.stackSize);
+        ItemStack leftInTrap = trap.getStackInSlot(0);
+        assertNotNull(leftInTrap);
+        assertEquals(6, leftInTrap.stackSize);
+        ItemStack inHotbar = player.getStackInSlot(8);
+        assertNotNull(inHotbar);
+        assertEquals(64, inHotbar.stackSize);
+        assertEquals(10, leftInTrap.stackSize + (inHotbar.stackSize - 60));
+    }
+
+    @Test
     void playerToTrapMovesNothing() {
         FakeInventory trap = new FakeInventory(15);
         FakeInventory player = new FakeInventory(36);

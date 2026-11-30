@@ -52,7 +52,7 @@ Open the log file (`logs/latest.log`) and search for the word **`patchee`**. You
 [TeamChunkCap] armed — a team's limit is its best member's own per-rank limit (member limits are never added up …; switches from config/patchee.cfg)
 [EnrichedFertilizerRecipe] armed - old recipe added: 4 fertilizer + 1000 mB fertilizer -> 1000 mB enriched fertilizer (Chemical Reactor and LCR, LV, 20 ticks) (server)
 [FishTrapMoves] armed - Fish Trap is sortable (outputs 0-17, 6 per row); move hotkeys accept bait into slot 18
-[GtppFishTrap] patched gtPlusPlus.core.container.ContainerFishTrap - plain shift-click drains caught fish into the player's inventory and the sorter's move hotkeys work here (func_82846_b; switches from config/patchee.cfg)
+[GtppFishTrap] patched gtPlusPlus.core.container.ContainerFishTrap - plain shift-click drains caught fish into the player's inventory (func_82846_b; switches from config/patchee.cfg)
 [GlassBreak] armed - a player wearing 1 or more armour piece(s) is not cut by glass, and Chisel's Transparent Technical Block never cuts; bleeding potion id 121
 ```
 
@@ -61,7 +61,7 @@ The pollution-visuals step is client-only. On a dedicated server it does nothing
 If the server's or a client's existing `config/patchee.cfg` already says `enablePollutionNoVisuals=false`, delete that line (or set it to `true`) to get the new default.
 
 - The `[FishTrapMoves]` line appears only when **Pam's HarvestCraft + InventoryBogoSorter** are installed. Without HarvestCraft the gate logs `[FishTrapMoves] Pam's HarvestCraft is not installed - Fish Trap moves skipped`; with HarvestCraft but no InventoryBogoSorter the feature logs `[FishTrapMoves] InventoryBogoSorter is not installed - skipped`. It runs on both sides; the move hotkeys (space/alt/ctrl-click) work from the server jar alone, while sorting the trap's output with middle-click (and the sorter's sort button in that GUI) needs Patchee on the client too.
-- The `[GtppFishTrap]` line appears the first time a GT++ fish trap opens (GT++ ships inside GregTech). The class-load shift-click patch works without InventoryBogoSorter; without it only the hotkey registration is skipped. A switch-off logs `[GtppFishTrap] switched off in ... - GT++'s fish trap left exactly as it ships`.
+- The `[GtppFishTrap]` line appears during post-init when GT++ is installed (it ships inside GregTech): the feature loads the container class to register it with the sorter, which is what runs the rewrite. Without InventoryBogoSorter the shift-click half still works and only the hotkey registration is skipped. A switch-off logs `[GtppFishTrap] switched off in ... - GT++'s fish trap left exactly as it ships`.
 - The `[VeinConfig]` line appears only when **VeinMiner** is installed (`[VeinConfig] VeinMiner not installed — skipped` otherwise — see the optional part below).
 - The two `[TeamChunkCap]` lines appear only when **ServerUtilities** is installed (`ServerUtilities is not installed — team chunk limits skipped` otherwise).
 - The pollution visuals are hidden on **players' clients that install Patchee**, never on the server. A dedicated server logs only `[PollutionVisuals] dedicated server - no client renderer, skipped`. The server always sends the real pollution number, so a client without Patchee still sees GregTech's smog.

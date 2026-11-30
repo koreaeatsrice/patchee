@@ -1063,11 +1063,15 @@ public final class SelfTest {
     }
 
     /**
-     * The GT++ fish-trap check: with the feature on and GT++ installed, the
-     * container class must come up with Patchee's class-load shift-click patch in
-     * place ({@link FishTrapShiftClick#applied()}), and a real container built
-     * against a real tile must show all 15 output slots as {@code SlotNoInput}.
-     * Loading the container class is what runs the transformer, so the very
+     * The GT++ fish-trap check. It builds nothing — GT++'s container constructor
+     * needs a live world, so constructing one here throws — and instead proves
+     * the patch from the loaded class: the container class must carry the
+     * class-load shift-click patch in place ({@link FishTrapShiftClick#applied()})
+     * and really declare the hook call in its transfer method
+     * ({@link FishTrapShiftClick#declaresHook(Class)}). It also checks that
+     * {@code InventoryFishTrap.INV_SIZE} is 15 and that
+     * {@code gtPlusPlus.core.slots.SlotNoInput} refuses input. Loading the
+     * container class is what runs the transformer, so the very
      * {@code Class.forName} below is part of the check. The sorter half needs
      * InventoryBogoSorter, so a missing sorter is an honest SKIP; reflection
      * only, because neither mod is a compile dependency.
@@ -1091,27 +1095,22 @@ public final class SelfTest {
             return;
         }
         try {
-            Class<?> tileClass = Class.forName("gtPlusPlus.core.tileentities.general.TileEntityFishTrap");
-            Object tile = tileClass.getDeclaredConstructor()
+            Class<?> inventoryClass = Class.forName("gtPlusPlus.core.inventories.InventoryFishTrap");
+            Class<?> slotClass = Class.forName("gtPlusPlus.core.slots.SlotNoInput");
+            int size = inventoryClass.getField("INV_SIZE")
+                .getInt(null);
+            Object inventory = inventoryClass.getDeclaredConstructor()
                 .newInstance();
-            EntityPlayer player = selfTestPlayer();
-            Container container = (Container) containerClass.getConstructor(InventoryPlayer.class, tileClass)
-                .newInstance(player.inventory, tile);
-            int noInput = 0;
-            for (int i = 0; i < FishTrapShiftClick.TRAP_SLOTS; i++) {
-                Object slot = container.inventorySlots.get(i);
-                if (slot != null && "gtPlusPlus.core.slots.SlotNoInput".equals(
-                    slot.getClass()
-                        .getName())) {
-                    noInput++;
-                }
-            }
+            net.minecraft.inventory.Slot slot = (net.minecraft.inventory.Slot) slotClass
+                .getConstructor(net.minecraft.inventory.IInventory.class, int.class, int.class, int.class)
+                .newInstance(inventory, 0, 0, 0);
+            boolean refuses = !slot.isItemValid(new net.minecraft.item.ItemStack(net.minecraft.init.Items.fish))
+                && slot.getSlotStackLimit() == 0;
             check(
-                "gtppfishtrap: shift-click patch applied and " + noInput
-                    + "/"
-                    + FishTrapShiftClick.TRAP_SLOTS
-                    + " trap slots read as SlotNoInput",
-                FishTrapShiftClick.applied() && noInput == FishTrapShiftClick.TRAP_SLOTS);
+                "gtppfishtrap: shift-click hook installed and " + size + " output slots refuse input",
+                FishTrapShiftClick.applied() && FishTrapShiftClick.declaresHook(containerClass)
+                    && size == FishTrapShiftClick.TRAP_SLOTS
+                    && refuses);
         } catch (Exception | LinkageError failure) {
             Patchee.LOG.error("[SelfTest] FAIL gtppfishtrap check crashed", failure);
             failed++;

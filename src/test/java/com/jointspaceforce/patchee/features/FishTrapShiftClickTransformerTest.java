@@ -23,13 +23,11 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FrameNode;
-import org.objectweb.asm.tree.InsnNode;
-import org.objectweb.asm.tree.IntInsnNode;
-import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
-import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
+import org.objectweb.asm.util.Textifier;
+import org.objectweb.asm.util.TraceMethodVisitor;
 
 import com.jointspaceforce.patchee.asm.FishTrapShiftClickTransformer;
 
@@ -72,9 +70,15 @@ class FishTrapShiftClickTransformerTest {
     void patchesTheMcpNamedMethod() {
         byte[] original = fixtureBytes();
 
+        // The class-loader resource is the untouched fixture, so the hook is
+        // only provable from the bytes the transformer hands back.
+        assertFalse(FishTrapShiftClick.declaresHook(gtPlusPlus.core.container.ContainerFishTrap.class));
+
         byte[] patched = withSettings(
             "B:enabled=true\nB:enableGtppFishTrap=true\n",
             () -> new FishTrapShiftClickTransformer().transform(TARGET, TARGET, original));
+
+        assertTrue(FishTrapShiftClick.declaresHook(gtPlusPlus.core.container.ContainerFishTrap.class));
 
         assertNotSame(original, patched);
 
@@ -220,8 +224,8 @@ class FishTrapShiftClickTransformerTest {
             }
             MethodNode twin = method(after, method.name, method.desc);
             assertEquals(
-                opcodeText(method),
-                opcodeText(twin),
+                methodText(method),
+                methodText(twin),
                 "method changed by the patch: " + method.name + method.desc);
             compared++;
         }
@@ -331,34 +335,18 @@ class FishTrapShiftClickTransformerTest {
         return real;
     }
 
-    /** One line of text per real instruction, operands included. */
-    private static String opcodeText(MethodNode method) {
+    /**
+     * Full structural text of a method: every instruction with its operands,
+     * labels, stack-map frames, try/catch blocks, local variables and
+     * annotations. {@code MethodNode.toString()} is not usable here — it prints
+     * the object's identity, not its content.
+     */
+    private static String methodText(MethodNode method) {
+        Textifier textifier = new Textifier();
+        method.accept(new TraceMethodVisitor(textifier));
         StringBuilder text = new StringBuilder();
-        for (AbstractInsnNode insn : realInstructions(method)) {
-            text.append(insn.getOpcode());
-            if (insn instanceof MethodInsnNode) {
-                MethodInsnNode call = (MethodInsnNode) insn;
-                text.append(' ')
-                    .append(call.owner)
-                    .append('.')
-                    .append(call.name)
-                    .append(call.desc);
-            } else if (insn instanceof VarInsnNode) {
-                text.append(" var")
-                    .append(((VarInsnNode) insn).var);
-            } else if (insn instanceof TypeInsnNode) {
-                text.append(' ')
-                    .append(((TypeInsnNode) insn).desc);
-            } else if (insn instanceof IntInsnNode) {
-                text.append(' ')
-                    .append(((IntInsnNode) insn).operand);
-            } else if (insn instanceof LdcInsnNode) {
-                text.append(' ')
-                    .append(((LdcInsnNode) insn).cst);
-            } else if (insn instanceof InsnNode) {
-                // no operands
-            }
-            text.append(';');
+        for (Object line : textifier.getText()) {
+            text.append(line);
         }
         return text.toString();
     }
