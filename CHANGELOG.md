@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.3] - 2026-11-30
+
+### Bug Fixes
+- **flight**: set the quantum hover to the 0.2875 midpoint (#21) ([`50ee7d5`](https://github.com/koreaeatsrice/patchee/commit/50ee7d5c65c9c4cdbedea8a000a46cda51c22acd))
+
+### Contributors
+
+- @koreaeatsrice
+
+**Full changelog**: https://github.com/koreaeatsrice/patchee/compare/v1.10.2...v1.10.3
+
 ## [1.10.2] - 2026-11-30
 
 ### Bug Fixes
