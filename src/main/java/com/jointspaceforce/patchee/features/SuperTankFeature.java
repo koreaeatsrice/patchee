@@ -95,10 +95,14 @@ public final class SuperTankFeature implements Feature {
      * The range is a pinned dependency, not a guess, and it can fail in two ways. A
      * GT that renumbers storage elsewhere would make the fix stop clearing; a GT
      * that renumbers storage elsewhere AND puts another machine on 130-139 would
-     * make it clear that machine's holder too, which over-clears. Neither can happen
-     * silently: {@code SuperTankRealJarTest} reads GT's own {@code MetaTileEntityIDs}
-     * from the jar and fails unless 130-139 is exactly the Super Tank and Super
-     * Chest, so a GT bump that moves them turns the build red instead.
+     * make it clear that machine's holder too, which over-clears. Neither is caught by
+     * a plain build: {@code SuperTankRealJarTest} runs only when
+     * {@code PATCHEE_GREGTECH_JAR} names a real jar, and CI does not set it. Run with
+     * that jar, it pins {@code SUPER_TANK_LV}/{@code SUPER_TANK_IV} at 130/134 and
+     * {@code SUPER_CHEST_LV}/{@code SUPER_CHEST_IV} at 135/139, and rejects any other
+     * {@code MetaTileEntityIDs} constant in 130-139; it cannot see an addon that
+     * registers a machine there outside that enum. Re-run it against the pack's GT jar
+     * after a GT bump — a plain build will not tell you.
      */
     private static final int SUPER_STORAGE_MIN_META = 130;
     private static final int SUPER_STORAGE_MAX_META = 139;
