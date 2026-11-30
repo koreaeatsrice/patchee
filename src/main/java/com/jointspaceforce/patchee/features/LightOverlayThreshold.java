@@ -15,8 +15,8 @@ package com.jointspaceforce.patchee.features;
  *
  * <p>
  * Values are clamped to the light range Minecraft actually has (0-15), so a
- * typo in the config can never produce a constant that marks nothing at all or
- * marks every block.
+ * typo in the config keeps the constant inside 1-16: 1 marks only pitch dark,
+ * 16 marks every block.
  *
  * <p>
  * This class has no Minecraft or Patchee dependencies on purpose, so the

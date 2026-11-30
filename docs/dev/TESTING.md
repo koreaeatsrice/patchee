@@ -73,7 +73,9 @@ The same test class also reads Patchee's own `SuperTankFeature.class` (no third-
 
 `LightOverlayRealJarTest` reads `codechicken/nei/moboverlay/MobOverlayScan$Column.class` from a real NEI jar and
 asserts the two comparison sites, the two-operand diff and that the patched class still verifies. It runs only when
-`PATCHEE_NEI_JAR` is set:
+`PATCHEE_NEI_JAR` is set. The expected constant comes from the same `config/patchee.cfg` the transformer reads, so a
+local file that turns the tweak off, or asks for NEI's own level 7, skips the test with an assumption instead of
+failing it:
 
 ```sh
 PATCHEE_NEI_JAR=/path/to/nei.jar ./gradlew test --rerun-tasks

@@ -2,9 +2,7 @@ package com.jointspaceforce.patchee.features;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -12,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -96,8 +95,18 @@ class LightOverlayRealJarTest {
         int block = LightOverlayPatch.indexOf(stock, LightOverlayPatch.BLOCK_LIGHT_SITE, 0);
         int sky = LightOverlayPatch.indexOf(stock, LightOverlayPatch.SKY_LIGHT_SITE, 0);
 
-        // The default config (0) gives this constant; the transformer reads the same defaults.
-        int constant = LightOverlayThreshold.constantFor(LightOverlaySettings.DEFAULT_MAX_LIGHT);
+        // The transformer reads the same file through LightOverlaySettings.read(), so this is the
+        // value it must apply, whether the file is absent or the developer changed it.
+        LightOverlaySettings settings = LightOverlaySettings.read();
+        Assumptions
+            .assumeTrue(settings.enabled(), "SKIPPED: the local config/patchee.cfg turns enableLightOverlayTweak off");
+        int constant = LightOverlayThreshold.constantFor(settings.maxLight());
+        Assumptions.assumeTrue(
+            constant != LightOverlayThreshold.NEI_DEFAULT_CONSTANT,
+            "SKIPPED: the local config/patchee.cfg asks for NEI's own light level (7), so the patch would change nothing");
+        assertTrue(
+            constant >= 1 && constant <= LightOverlayThreshold.MAX_LIGHT + 1,
+            jar + ": the applied constant must stay in 1..16, was " + constant);
 
         LightOverlayPatch.Result result = LightOverlayPatch.apply(stock, constant);
         assertEquals(LightOverlayPatch.State.PATCHED, result.state(), jar + ": " + TARGET_ENTRY + " did not patch");
@@ -124,9 +133,6 @@ class LightOverlayRealJarTest {
                 patched[position.intValue()],
                 jar + ": patched operand at " + position + " must be the applied constant");
         }
-        assertTrue(
-            constant < LightOverlayThreshold.NEI_DEFAULT_CONSTANT,
-            jar + ": the applied constant must be below NEI's own");
 
         // Method-body proof: the two sites sit inside getSpawnMode(int), not just anywhere in the file.
         int[] stockJumps = sitesInSpawnMode(stock, jar, LightOverlayThreshold.NEI_DEFAULT_CONSTANT);
@@ -207,12 +213,11 @@ class LightOverlayRealJarTest {
             }
         };
         Class<?> loaded;
+        Method[] declared;
         try {
             loaded = Class.forName(LightOverlayPatch.TARGET_CLASS, false, loader);
-            // Resolving the method links and verifies the class; a VerifyError fails the test.
-            assertNotNull(
-                loaded.getDeclaredMethod(SPAWN_MODE_NAME, int.class),
-                "patched class no longer has getSpawnMode(int)");
+            // getDeclaredMethods() links and verifies the class, so an invalid patch throws VerifyError here.
+            declared = loaded.getDeclaredMethods();
         } catch (VerifyError invalid) {
             fail(jar + ": patched " + LightOverlayPatch.TARGET_CLASS + " does not verify: " + invalid);
             return;
@@ -220,6 +225,23 @@ class LightOverlayRealJarTest {
             fail(jar + ": patched " + LightOverlayPatch.TARGET_CLASS + " is not a valid class file: " + invalid);
             return;
         }
+        boolean hasSpawnMode = false;
+        for (Method method : declared) {
+            Class<?>[] parameters = method.getParameterTypes();
+            if (SPAWN_MODE_NAME.equals(method.getName()) && parameters.length == 1 && parameters[0] == int.class) {
+                hasSpawnMode = true;
+                break;
+            }
+        }
+        assertTrue(
+            hasSpawnMode,
+            jar + ": patched "
+                + LightOverlayPatch.TARGET_CLASS
+                + " has no "
+                + SPAWN_MODE_NAME
+                + "(int) among "
+                + declared.length
+                + " declared methods");
         assertSame(loader, loaded.getClassLoader(), jar + ": the patched class must come from the throwaway loader");
 
         System.out.println("REAL-JAR light overlay: PATCHED, " + changed.size() + " bytes changed, jar=" + jar);
@@ -241,12 +263,7 @@ class LightOverlayRealJarTest {
         try (ZipFile zip = new ZipFile(jar)) {
             ZipEntry entry = zip.getEntry(OLD_TARGET_ENTRY);
             if (entry == null) {
-                // NEI removed the class entirely; nothing to re-check.
-                assertNull(
-                    entry,
-                    jar + ": "
-                        + OLD_TARGET_ENTRY
-                        + " is present and carries no light-overlay site, which is unexpected");
+                // NEI does not ship this class, so there is no old site to re-check.
                 return;
             }
             byte[] bytes = readClass(zip, OLD_TARGET_ENTRY, jar);
