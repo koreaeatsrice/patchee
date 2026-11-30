@@ -22,7 +22,7 @@ A server-side GT:NH (1.7.10) mod that fixes other mods at load time without touc
 - **Glass cuts** — Chisel's Transparent Technical Block never cuts, but real glass still does.
 - **Lapis Caelestis** — ExtraUtilities' greenscreen is area-mined by the Tinkers' Construct hammer; on a Patchee client a pickaxe breaks it faster.
 - **VeinMiner** — mines sand, clay and gravel only, 64 blocks per vein.
-- **NEI F7 overlay** — marks only pitch-dark blocks, on the client.
+- **NEI F7 overlay** — the colour grid marks only pitch-dark blocks, on the client.
 - **Twilight Forest** — after the Snow Queen, aurora, deadrock and castle blocks break in 10 ticks.
 - **ServerUtilities** — a team gets its best member's per-rank chunk limit, never the sum.
 - **GregTech pollution visuals** — the server sends real pollution numbers; clients running Patchee hide the smog, fog, particles and plant tints.

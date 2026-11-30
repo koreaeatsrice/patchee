@@ -16,11 +16,12 @@ import cpw.mods.fml.relauncher.Side;
  *
  * <p>
  * NEI's overlay marks blocks whose light is below a hardcoded threshold
- * (comparison constant {@code 8} = an X at light 0-7). The owner wants the X
- * only in pitch darkness. The value is a literal inside a private static method
- * ({@code codechicken.nei.WorldOverlayRenderer#getSpawnMode}) with no config
- * key, no server sync and no hook, so the only way to change it is to change
- * that literal.
+ * (comparison constant {@code 8}: light 0-7 is marked, 8 or more is not). The
+ * owner wants marks only in pitch darkness. The value is a literal inside a
+ * private method
+ * ({@code codechicken.nei.moboverlay.MobOverlayScan$Column#getSpawnMode(int)},
+ * NEI 2.8.176+) with no config key, no server sync and no hook, so the only way
+ * to change it is to change that literal.
  *
  * <p>
  * That is done by {@link com.jointspaceforce.patchee.asm.LightOverlayTransformer},
@@ -29,6 +30,11 @@ import cpw.mods.fml.relauncher.Side;
  * call injected and no method added. This feature exists to own the config
  * switch ({@code enableLightOverlayTweak}) and the boot line; it contributes no
  * pipeline work of its own.
+ *
+ * <p>
+ * The threshold gates the overlay NEI draws by default (a colour grid) as well
+ * as the X style. Which look NEI uses is its own style option; this feature does
+ * not choose one and adds no second style switch.
  *
  * <p>
  * Consequence, stated plainly: only players who have Patchee installed on their
@@ -58,9 +64,10 @@ public final class LightOverlayFeature implements Feature {
     public String description() {
         return "Feature: make NEI's F7 light overlay mark only pitch-dark blocks (light level "
             + LightOverlaySettings.DEFAULT_MAX_LIGHT
-            + "), instead of NEI's fixed levels. true = on a client that has Patchee installed the X is drawn only "
+            + "), instead of NEI's fixed levels. true = on a client that has Patchee installed the overlay marks only "
             + "at light level lightOverlay.maxLightNormal and below; false = NEI's overlay is left exactly as it "
-            + "ships. Client-side only: players without Patchee never see a change.";
+            + "ships. The overlay's look is NEI's own style option (default colour grid, or the X style). "
+            + "Client-side only: players without Patchee never see a change.";
     }
 
     @Override
@@ -102,7 +109,7 @@ public final class LightOverlayFeature implements Feature {
             Toggles toggles = ctx.toggles();
             ctx.log()
                 .info(
-                    "[LightOverlay] armed — F7 X at light <= {} (every dimension). Applied while NEI's class loads; "
+                    "[LightOverlay] armed — F7 overlay marks light <= {} (every dimension). Applied while NEI's class loads; "
                         + "client-side, so only clients running Patchee see it",
                     LightOverlayThreshold.clampMaxLight(toggles.lightOverlayMaxNormal()));
             return Outcome.APPLIED;

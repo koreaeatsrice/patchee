@@ -5,15 +5,21 @@ package com.jointspaceforce.patchee.features;
  * rewritten in place.
  *
  * <p>
- * Inside {@code codechicken.nei.WorldOverlayRenderer.getSpawnMode} NEI compares
- * light against a hardcoded literal {@code 8} twice:
+ * NEI 2.8.176-GTNH moved the overlay logic to
+ * {@code codechicken.nei.moboverlay.MobOverlayScan$Column.getSpawnMode(int)}.
+ * Inside it NEI compares light against a hardcoded literal {@code 8} twice:
  *
  * <ul>
- * <li>{@code bipush 8} followed by {@code if_icmpge} — "block light is 8 or
- * more, so no X";</li>
- * <li>{@code bipush 8} followed by {@code if_icmplt} — the sky-light check that
- * picks the colour.</li>
+ * <li>{@code bipush 8} followed by {@code if_icmpge} — the block-light gate:
+ * "light 8 or more is not a spawn candidate";</li>
+ * <li>{@code bipush 8} followed by {@code if_icmplt} — the sky-light colour
+ * pick: 8 or more picks mode 1, less than 8 picks mode 2.</li>
  * </ul>
+ *
+ * <p>
+ * The threshold therefore gates the colour-grid overlay NEI draws by default as
+ * well as the X style. Which look NEI draws is its own style option; this class
+ * does not choose a style.
  *
  * <p>
  * This class replaces the operand of those two {@code bipush} instructions and

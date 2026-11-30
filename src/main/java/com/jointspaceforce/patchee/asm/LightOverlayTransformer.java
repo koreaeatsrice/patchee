@@ -15,10 +15,11 @@ import com.jointspaceforce.patchee.features.LightOverlayThreshold;
  * <p>
  * What it does is exactly what a hand patch of {@code NotEnoughItems-*.jar}
  * does: the two hardcoded comparison constants inside
- * {@code codechicken.nei.WorldOverlayRenderer.getSpawnMode} are rewritten to the
- * configured light level + 1. Nothing is injected into the method and no method
- * is added, so the class's stack map frames stay valid and NEI's own code keeps
- * running unchanged — see {@link LightOverlayPatch} for the byte-level detail.
+ * {@code codechicken.nei.moboverlay.MobOverlayScan$Column.getSpawnMode(int)} are
+ * rewritten to the configured light level + 1. Nothing is injected into the
+ * method and no method is added, so the class's stack map frames stay valid and
+ * NEI's own code keeps running unchanged — see {@link LightOverlayPatch} for the
+ * byte-level detail.
  *
  * <p>
  * Every failure mode is soft and loud: a class that is not NEI is skipped
@@ -29,7 +30,7 @@ import com.jointspaceforce.patchee.features.LightOverlayThreshold;
  */
 public class LightOverlayTransformer implements IClassTransformer {
 
-    private static final String TARGET_CLASS = "codechicken.nei.WorldOverlayRenderer";
+    private static final String TARGET_CLASS = "codechicken.nei.moboverlay.MobOverlayScan$Column";
 
     private static final Logger LOG = LogManager.getLogger("patchee");
 
@@ -77,7 +78,7 @@ public class LightOverlayTransformer implements IClassTransformer {
         switch (result.state()) {
             case PATCHED:
                 LOG.info(
-                    "[LightOverlay] patched {} — F7 X at light level {} ({} comparison sites, {} bytes changed; values from {})",
+                    "[LightOverlay] patched {} — F7 overlay threshold at light level {} ({} comparison sites, {} bytes changed; values from {})",
                     TARGET_CLASS,
                     LightOverlayThreshold.clampMaxLight(settings.maxLight()),
                     LightOverlayPatch.SITE_COUNT,

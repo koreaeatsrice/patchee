@@ -28,7 +28,7 @@ Patchee rewrites VeinMiner's settings at every server start, so only sand (both 
 
 ## NEI F7 overlay
 
-Client-side only. On a client that has Patchee, NEI's F7 overlay marks only pitch-dark blocks instead of NEI's fixed light levels. Without the jar, F7 marks more blocks than can really spawn. Switch: `enableLightOverlayTweak`.
+Client-side only. NEI 2.8.176 draws the F7 overlay as a colour grid by default, and the X is one of NEI's own style options. Patchee sets only the light level the overlay marks at, so on a client that has Patchee the overlay marks only pitch-dark blocks, in either look. Without the jar, F7 marks more blocks than can really spawn. Switch: `enableLightOverlayTweak`.
 
 ## Twilight Forest
 

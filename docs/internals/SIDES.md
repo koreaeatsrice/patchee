@@ -49,7 +49,7 @@ if (FMLCommonHandler.instance().getSide() != Side.SERVER) {
 ```
 
 Real cases: `GlassBreakFeature.java:126`, `TeamChunkCapFeature.java:145`. A client-only step checks
-`!= Side.CLIENT`: `LightOverlayFeature.java:99`, `PollutionConfigFeature.java:245`,
+`!= Side.CLIENT`: `LightOverlayFeature.java:106`, `PollutionConfigFeature.java:245`,
 `PollutionVisualsFeature.java:164`. `PollutionVisualsFeature.java:115` decides the side before it looks for
 GregTech, so a dedicated server logs one line and does nothing.
 
@@ -111,9 +111,9 @@ connection answers absent, so the server-side clear simply does not run for it.
   `[SelfTest] FAIL`. It greps the Dolly, Mattock, VeinConfig, Aurora, ArcticFur, TeamChunkCap, FinalCastle and
   GlassBreak-skip lines.
 - **Client-only:** the class is client-only and the feature's own side guard. `LightOverlayTransformer` name-gates
-  on `codechicken.nei.WorldOverlayRenderer`; a dedicated server never loads it, so the transformer never fires and
-  the feature logs its skip. `PollutionVisualsTest` proves the client decision without a game; CI only sees the
-  dedicated-server skip line.
+  on `codechicken.nei.moboverlay.MobOverlayScan$Column`; a dedicated server never loads it, so the transformer never
+  fires and the feature logs its skip. `PollutionVisualsTest` proves the client decision without a game; CI only sees
+  the dedicated-server skip line.
 - **The stock-client join:** `HandshakeModListPatchTest` runs against the real Forge class on the test classpath —
   `FMLHandshakeServerState$2`, the HELLO handler that reads the joining client's mod list. It proves the target is
   that state (its `accept` references `FMLHandshakeMessage$ModList` and `ClientHello`), that the hook call opens

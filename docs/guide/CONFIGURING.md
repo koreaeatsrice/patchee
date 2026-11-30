@@ -74,7 +74,7 @@ GregTech values back, restore the `.bak` next to the file and restart.
 | `veinConfig.radius` | `20` | How far from the first block VeinMiner searches. |
 | `veinConfig.blocks` | sand, red sand, clay, gravel | The blocks that may be vein-mined, `mod:block` or `mod:block/metadata`. |
 | `veinConfig.extraTools` | empty | Extra items accepted as shovels for vein mining. |
-| `lightOverlay.maxLightNormal` | `0` | The light level at which NEI's F7 overlay draws an X. `0` = pitch dark only, `7` = NEI's own default. Client-side only. |
+| `lightOverlay.maxLightNormal` | `0` | The light level the F7 overlay marks at. `0` = pitch dark only, `7` = NEI's own default. The look (colour grid or X) is NEI's own style option, so both looks mark at that level. Client-side only. |
 | `glassBreak.minArmourPieces` | `1` | Filled armour slots that count as protected when mining real glass. `0`..`4`; values outside are clamped. |
 
 ## Pollution settings and the client

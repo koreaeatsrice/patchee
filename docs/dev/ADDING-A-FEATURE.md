@@ -151,7 +151,7 @@ Then [WORKFLOW.md](WORKFLOW.md): the Conventional Commit, the PR body, two hosti
 A transformer-backed feature keeps the `Feature` for the switch, banner and self-test, and adds four things:
 
 1. `asm/YourTransformer.java` — name gate, `try/catch Throwable`, settings read, patch call, site-count log,
-   original bytes on any doubt. `LightOverlayTransformer.java:37-70` is the smallest example.
+   original bytes on any doubt. `LightOverlayTransformer.java:38-102` is the smallest example.
 2. One line in `FMLPlugin.getASMTransformerClass()`.
 3. `features/YourPatch.java` — the byte matching and editing. Report a state (`PATCHED`, `ALREADY_PATCHED`,
    `UNEXPECTED_SHAPE`, and `PARTIAL` where a multi-edit patch supports it), a site count, and never throw.
