@@ -5,8 +5,10 @@ package com.jointspaceforce.patchee.features;
  * rewritten in place.
  *
  * <p>
- * NEI 2.8.176-GTNH moved the overlay logic to
+ * Since NEI 2.8.174-GTNH the overlay logic lives in
  * {@code codechicken.nei.moboverlay.MobOverlayScan$Column.getSpawnMode(int)}.
+ * 2.8.172-GTNH and 2.8.173-GTNH kept the same two comparisons in
+ * {@code codechicken.nei.WorldOverlayRenderer#getSpawnMode(Chunk, int, int, int)}.
  * Inside it NEI compares light against a hardcoded literal {@code 8} twice:
  *
  * <ul>
@@ -48,7 +50,7 @@ public final class LightOverlayPatch {
     /** How many sites a healthy NEI class has. */
     public static final int SITE_COUNT = 2;
 
-    /** The NEI class this patch edits; NEI 2.8.176 moved getSpawnMode here. */
+    /** The NEI class this patch edits; NEI 2.8.174-GTNH moved getSpawnMode here. */
     public static final String TARGET_CLASS = "codechicken.nei.moboverlay.MobOverlayScan$Column";
 
     /** What {@link #apply} found and did. */

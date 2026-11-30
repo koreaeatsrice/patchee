@@ -20,7 +20,7 @@ import cpw.mods.fml.relauncher.Side;
  * owner wants marks only on blocks with no block light (block light 0). The value is a literal inside a
  * private method
  * ({@code codechicken.nei.moboverlay.MobOverlayScan$Column#getSpawnMode(int)},
- * NEI 2.8.176-GTNH) with no config key, no server sync and no hook, so the only way
+ * NEI 2.8.174-GTNH) with no config key, no server sync and no hook, so the only way
  * to change it is to change that literal.
  *
  * <p>
@@ -129,12 +129,10 @@ public final class LightOverlayFeature implements Feature {
                     .info("[LightOverlay] client-only — this server never loads NEI's overlay, nothing to do");
                 return Outcome.SKIPPED;
             }
-            try {
-                Class.forName(LightOverlayPatch.TARGET_CLASS, false, LightOverlayFeature.class.getClassLoader());
-            } catch (ClassNotFoundException | LinkageError missing) {
+            if (!targetClassPresent(LightOverlayFeature.class.getClassLoader())) {
                 ctx.log()
                     .info(
-                        "[LightOverlay] NEI 2.8.176-GTNH's MobOverlayScan$Column is not present — F7 overlay left as stock");
+                        "[LightOverlay] MobOverlayScan$Column is not present (NEI older than 2.8.174-GTNH) — F7 overlay left as stock");
                 return Outcome.SKIPPED;
             }
             Toggles toggles = ctx.toggles();
@@ -146,5 +144,19 @@ public final class LightOverlayFeature implements Feature {
                     LightOverlayThreshold.clampMaxLight(toggles.lightOverlayMaxNormal()));
             return Outcome.APPLIED;
         };
+    }
+
+    /**
+     * True when {@code loader} can resolve NEI's target class, the same lookup
+     * the transformer does at load time. A missing class, a broken link or a
+     * loader that refuses the name all mean the patch has nothing to edit.
+     */
+    static boolean targetClassPresent(ClassLoader loader) {
+        try {
+            Class.forName(LightOverlayPatch.TARGET_CLASS, false, loader);
+            return true;
+        } catch (ClassNotFoundException | LinkageError missing) {
+            return false;
+        }
     }
 }
