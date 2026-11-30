@@ -17,7 +17,7 @@ import cpw.mods.fml.relauncher.Side;
  * <p>
  * NEI's overlay marks blocks whose light is below a hardcoded threshold
  * (comparison constant {@code 8}: light 0-7 is marked, 8 or more is not). The
- * owner wants marks only in pitch darkness. The value is a literal inside a
+ * owner wants marks only on blocks with no block light (block light 0). The value is a literal inside a
  * private method
  * ({@code codechicken.nei.moboverlay.MobOverlayScan$Column#getSpawnMode(int)},
  * NEI 2.8.176-GTNH) with no config key, no server sync and no hook, so the only way
@@ -32,14 +32,15 @@ import cpw.mods.fml.relauncher.Side;
  * pipeline work of its own.
  *
  * <p>
- * The threshold gates the overlay NEI draws by default (a colour grid) as well
- * as the X style. Which look NEI uses is its own style option; this feature does
- * not choose one and adds no second style switch.
+ * The threshold applies to every NEI overlay style: X, CONNECTED, SQUARE and
+ * PUFFERFISH. Which one NEI uses is its own style option; this feature does not
+ * choose one and adds no second style switch. The look's colours stay NEI's:
+ * yellow and red on X, CONNECTED and SQUARE; white and pink on PUFFERFISH.
  *
  * <p>
  * Consequence, stated plainly: only players who have Patchee installed on their
  * client get this. A player without it sees NEI's stock overlay. The server jar
- * is not involved.
+ * is not involved: on a dedicated server the step logs one line and returns.
  */
 public final class LightOverlayFeature implements Feature {
 
@@ -62,12 +63,15 @@ public final class LightOverlayFeature implements Feature {
 
     @Override
     public String description() {
-        return "Feature: make NEI's F7 light overlay mark only pitch-dark blocks (light level "
+        return "Feature: make NEI's F7 light overlay mark only blocks with no block light (block light 0 by default), "
+            + "instead of NEI's fixed levels. Only block light is gated: a torch stops a mark, a block under open "
+            + "sky is still marked. true = on a client that has Patchee installed the overlay marks a block only "
+            + "when its block light is lightOverlay.maxLightNormal (default "
             + LightOverlaySettings.DEFAULT_MAX_LIGHT
-            + "), instead of NEI's fixed levels. true = on a client that has Patchee installed the overlay marks only "
-            + "at light level lightOverlay.maxLightNormal and below; false = NEI's overlay is left exactly as it "
-            + "ships. The overlay's look is NEI's own style option (default colour grid, or the X style). "
-            + "Client-side only: players without Patchee never see a change.";
+            + ") or lower; false = NEI's overlay is left exactly as it ships. The overlay's look is NEI's own "
+            + "style option: X, CONNECTED, SQUARE or PUFFERFISH, with its yellow and red marks on the first "
+            + "three and its white and pink marks on PUFFERFISH. Client-side only: players without Patchee never "
+            + "see a change.";
     }
 
     @Override
@@ -101,8 +105,10 @@ public final class LightOverlayFeature implements Feature {
     }
 
     /**
-     * One loud boot line with the effective light level, on the client only — the
-     * side the patch can act on. The transformer reports the patch itself.
+     * One line per side. On a client: one loud boot line with the effective
+     * light level. On a dedicated server: one INFO line saying the feature is
+     * client-only, then {@code SKIPPED} — the side the patch can act on is the
+     * only one that arms. The transformer reports the patch itself.
      *
      * <p>
      * The presence check reads this class's class loader for NEI's target class, so
@@ -119,6 +125,8 @@ public final class LightOverlayFeature implements Feature {
         return ctx -> {
             if (FMLCommonHandler.instance()
                 .getSide() != Side.CLIENT) {
+                ctx.log()
+                    .info("[LightOverlay] client-only — this server never loads NEI's overlay, nothing to do");
                 return Outcome.SKIPPED;
             }
             try {

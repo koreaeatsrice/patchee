@@ -17,9 +17,10 @@ package com.jointspaceforce.patchee.features;
  * </ul>
  *
  * <p>
- * The threshold therefore gates the colour-grid overlay NEI draws by default as
- * well as the X style. Which look NEI draws is its own style option; this class
- * does not choose a style.
+ * The threshold applies to every NEI overlay style: X, CONNECTED, SQUARE and
+ * PUFFERFISH. Which one NEI draws is its own style option; this class does not
+ * choose a style. The colours stay NEI's: yellow and red on X, CONNECTED and
+ * SQUARE; white and pink on PUFFERFISH.
  *
  * <p>
  * This class replaces the operand of those two {@code bipush} instructions and

@@ -90,6 +90,32 @@ class LightOverlayPatchTest {
         return cw.toByteArray();
     }
 
+    /**
+     * A class with one pattern of each kind, each in its own unrelated method, and no
+     * {@code getSpawnMode}. Only the code-range gate can reject this shape.
+     */
+    private static byte[] splitUnrelatedMethodsClass(int operand) {
+        ClassWriter cw = begin("fixtures/SplitUnrelated");
+        addShapeMethod(cw, "alpha", operand, Opcodes.IF_ICMPGE);
+        addShapeMethod(cw, "beta", operand, Opcodes.IF_ICMPLT);
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static void addShapeMethod(ClassWriter cw, String name, int operand, int jumpOpcode) {
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, name, "()V", null, null);
+        mv.visitCode();
+        Label end = new Label();
+        mv.visitInsn(Opcodes.ICONST_0);
+        mv.visitIntInsn(Opcodes.BIPUSH, operand);
+        mv.visitJumpInsn(jumpOpcode, end);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitLabel(end);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+    }
+
     private static void addUnrelatedMethod(ClassWriter cw, String name, int operand) {
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, name, "()V", null, null);
         mv.visitCode();
@@ -233,6 +259,24 @@ class LightOverlayPatchTest {
         // Pin the fixture: the patterns really are there, twice in each method pair.
         assertEquals(2, count(original, LightOverlayPatch.BLOCK_LIGHT_SITE));
         assertEquals(2, count(original, LightOverlayPatch.SKY_LIGHT_SITE));
+
+        LightOverlayPatch.Result result = LightOverlayPatch.apply(original, 1);
+        assertEquals(LightOverlayPatch.State.UNEXPECTED_SHAPE, result.state());
+        assertSame(original, result.bytes());
+    }
+
+    /**
+     * One block-light pattern and one sky-light pattern, each in a different method and no
+     * {@code getSpawnMode}. The exactly-once rule alone would accept this; only the code-range
+     * gate rejects it, so this case fails if that gate is removed.
+     */
+    @Test
+    void onePatternPerUnrelatedMethodIsNotPatched() {
+        byte[] original = splitUnrelatedMethodsClass(8);
+        // Pin the fixture: exactly one of each pattern, and the target method is absent.
+        assertEquals(1, count(original, LightOverlayPatch.BLOCK_LIGHT_SITE));
+        assertEquals(1, count(original, LightOverlayPatch.SKY_LIGHT_SITE));
+        assertNull(ClassCodeRange.codeFor(original, SPAWN_MODE, SPAWN_MODE_DESC));
 
         LightOverlayPatch.Result result = LightOverlayPatch.apply(original, 1);
         assertEquals(LightOverlayPatch.State.UNEXPECTED_SHAPE, result.state());

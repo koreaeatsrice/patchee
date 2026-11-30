@@ -50,10 +50,11 @@ import com.jointspaceforce.patchee.asm.LightOverlayTransformer;
  * <p>
  * The main proof pins the settings itself, so it never depends on the local
  * config file. It is disabled only when {@code PATCHEE_NEI_JAR} is unset; when
- * the variable is set but names no file, the test fails. A separate final check
- * reads the real file and asserts the outcome matches it, whatever it holds.
+ * the variable is set but blank, or names no file, the test fails with a message
+ * naming the variable. A separate final check reads the real file and asserts the
+ * outcome matches it, whatever it holds.
  */
-@EnabledIfEnvironmentVariable(named = LightOverlayRealJarTest.REAL_JAR_ENV, matches = ".+")
+@EnabledIfEnvironmentVariable(named = LightOverlayRealJarTest.REAL_JAR_ENV, matches = ".*")
 class LightOverlayRealJarTest {
 
     /** Set to a real NEI jar to run these checks; the class is skipped otherwise. */
@@ -379,11 +380,20 @@ class LightOverlayRealJarTest {
         return changed;
     }
 
-    /** The NEI jar named by {@link #REAL_JAR_ENV}; a set var that names no file fails loudly. */
+    /** The NEI jar named by {@link #REAL_JAR_ENV}; a set var that is blank or names no file fails loudly. */
     private static String neiJar() {
         String jar = System.getenv(REAL_JAR_ENV);
-        if (jar == null || !Files.isRegularFile(Paths.get(jar))) {
-            return fail(REAL_JAR_ENV + " must name a real NEI 2.8.176-GTNH jar file, was: " + jar);
+        if (jar == null) {
+            throw new IllegalStateException(REAL_JAR_ENV + " must name a real NEI 2.8.176-GTNH jar file, was unset");
+        }
+        if (jar.trim()
+            .isEmpty()) {
+            throw new IllegalStateException(
+                REAL_JAR_ENV + " is set but blank; it must name a real NEI 2.8.176-GTNH jar file");
+        }
+        if (!Files.isRegularFile(Paths.get(jar))) {
+            throw new IllegalStateException(
+                REAL_JAR_ENV + " must name a real NEI 2.8.176-GTNH jar file, was: " + jar + " (no such file)");
         }
         return jar;
     }

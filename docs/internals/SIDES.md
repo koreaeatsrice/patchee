@@ -49,9 +49,9 @@ if (FMLCommonHandler.instance().getSide() != Side.SERVER) {
 ```
 
 Real cases: `GlassBreakFeature.java:126`, `TeamChunkCapFeature.java:145`. A client-only step checks
-`!= Side.CLIENT`: `LightOverlayFeature.java:121`, `PollutionConfigFeature.java:245`,
-`PollutionVisualsFeature.java:164`. `PollutionVisualsFeature.java:115` decides the side before it looks for
-GregTech, so a dedicated server logs one line and does nothing.
+`!= Side.CLIENT` and logs one INFO line before it returns: `LightOverlayFeature.java:127`,
+`PollutionConfigFeature.java:245`, `PollutionVisualsFeature.java:164`. `PollutionVisualsFeature.java:115` decides the side
+before it looks for GregTech, so a dedicated server logs one line and does nothing.
 
 ### 3. Guard the event
 
@@ -112,7 +112,8 @@ connection answers absent, so the server-side clear simply does not run for it.
   GlassBreak-skip lines.
 - **Client-only:** the class is client-only and the feature's own side guard. `LightOverlayTransformer` name-gates
   on `codechicken.nei.moboverlay.MobOverlayScan$Column`; a dedicated server never loads it, so the transformer never
-  fires and the feature logs its skip. `PollutionVisualsTest` proves the client decision without a game; CI only sees
+  fires and the feature logs one line (`[LightOverlay] client-only — this server never loads NEI's overlay, nothing
+  to do`) before it returns SKIPPED. `PollutionVisualsTest` proves the client decision without a game; CI only sees
   the dedicated-server skip line.
 - **The stock-client join:** `HandshakeModListPatchTest` runs against the real Forge class on the test classpath —
   `FMLHandshakeServerState$2`, the HELLO handler that reads the joining client's mod list. It proves the target is

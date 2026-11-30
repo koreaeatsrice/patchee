@@ -43,7 +43,7 @@ import cpw.mods.fml.common.event.FMLServerStartedEvent;
  *
  * <p>
  * 5. <b>NEI's F7 light overlay.</b> On a client that has Patchee installed the
- * overlay marks only pitch-dark blocks
+ * overlay marks only blocks with no block light (block light 0)
  * ({@link com.jointspaceforce.patchee.features.LightOverlayFeature}).
  *
  * <p>

@@ -67,8 +67,9 @@ public class Config {
         + "Chisel's Transparent Technical Block is never glass, so it never cuts whatever this is set to.";
 
     private static final String LIGHT_OVERLAY_NORMAL_COMMENT = "LightOverlay: the light level at which NEI's F7 overlay marks a block, in every dimension "
-        + "(the Nether included; it has no separate value). 0 = only pitch-dark blocks are marked (the default). "
-        + "7 = NEI's own default. The overlay's look is NEI's own style: its colour grid by default, or the X if that style is picked. "
+        + "(the Nether included; it has no separate value). 0 = only blocks with block light 0 are marked (the default). "
+        + "7 = NEI's own default. Only block light is gated: a torch stops a mark, and a block under open sky is still marked. "
+        + "NEI has four overlay styles (X, CONNECTED, SQUARE, PUFFERFISH); yellow and red marks are on X, CONNECTED and SQUARE, white and pink on PUFFERFISH. "
         + "The level is raised by one before it is written, so at 0 a marked block under open sky is yellow and one with no sky light - a cave or the Nether - stays red. "
         + "Client-side only. Tested on NEI 2.8.176-GTNH; a different NEI shape is left exactly as it ships.";
 

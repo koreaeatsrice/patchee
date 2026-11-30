@@ -5,19 +5,21 @@ package com.jointspaceforce.patchee.features;
  * overlay still marks.
  *
  * <p>
- * NEI marks a block where its light value is <b>below</b> a comparison
- * constant, and its constant is the hardcoded {@code 8} (light 0-7 are
- * marked). The same constant is also the sky-light level at which NEI draws a
- * marked block in yellow rather than red: at or above it the block is yellow,
- * below it the block is red. The owner speaks in the level the overlay should
- * mark <b>at</b>, so this class exposes the owner's number {@code N} and
- * converts it with {@code N + 1}: N = 0 &rArr; 1 (only pitch dark), N = 7
- * &rArr; 8 (NEI's own default).
+ * NEI marks a block where its block light is <b>below</b> a comparison
+ * constant, and its constant is the hardcoded {@code 8} (block light 0-7 are
+ * marked). Block light is the only gate: a torch or any other block light stops
+ * a mark, and a block under open sky (block light 0) is still marked. The same
+ * constant also sets the sky-light level at which NEI draws a marked block in
+ * yellow rather than red: at or above it the block is yellow, below it the block
+ * is red. The owner speaks in the level the overlay should mark <b>at</b>, so this
+ * class exposes the owner's number {@code N} and converts it with {@code N + 1}:
+ * N = 0 &rArr; 1 (only blocks with block light 0), N = 7 &rArr; 8 (NEI's own
+ * default).
  *
  * <p>
  * Values are clamped to the light range Minecraft actually has (0-15), so a
- * typo in the config keeps the constant inside 1-16: 1 marks only pitch dark,
- * 16 marks every block.
+ * typo in the config keeps the constant inside 1-16: 1 marks only blocks with
+ * block light 0, 16 marks every block.
  *
  * <p>
  * This class has no Minecraft or Patchee dependencies on purpose, so the
