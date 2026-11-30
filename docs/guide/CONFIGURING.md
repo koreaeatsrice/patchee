@@ -74,7 +74,7 @@ GregTech values back, restore the `.bak` next to the file and restart.
 | `veinConfig.radius` | `20` | How far from the first block VeinMiner searches. |
 | `veinConfig.blocks` | sand, red sand, clay, gravel | The blocks that may be vein-mined, `mod:block` or `mod:block/metadata`. |
 | `veinConfig.extraTools` | empty | Extra items accepted as shovels for vein mining. |
-| `lightOverlay.maxLightNormal` | `0` | The light level the F7 overlay marks at. `0` = pitch dark only, `7` = NEI's own default. It is also the sky-light level where a marked block is yellow rather than red. A low value such as the default 0 puts nearly every marked block in the yellow colour, because most marked blocks have sky light above the boundary. The look (colour grid or X) is NEI's own style option, so both looks mark at that level. Client-side only. Tested on NEI 2.8.176-GTNH; a different NEI shape is left exactly as it ships. |
+| `lightOverlay.maxLightNormal` | `0` | The light level the F7 overlay marks at. `0` = pitch dark only, `7` = NEI's own default. It is raised by one before it is written, so at 0 a marked block under open sky is yellow and one with no sky light — a cave or the Nether — stays red. The look (colour grid or X) is NEI's own style option, so both looks mark at that level. Client-side only. Tested on NEI 2.8.176-GTNH; a different NEI shape is left exactly as it ships. |
 | `glassBreak.minArmourPieces` | `1` | Filled armour slots that count as protected when mining real glass. `0`..`4`; values outside are clamped. |
 
 ## Pollution settings and the client

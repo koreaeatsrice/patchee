@@ -109,6 +109,11 @@ public final class LightOverlayFeature implements Feature {
      * the "armed" line only ever appears when the class this patch edits is really
      * there. An older NEI, or no NEI at all, logs one "not installed" line instead
      * and never says "armed".
+     *
+     * <p>
+     * The step proves the class exists and the level requested; the transformer
+     * owns the patch outcome, so a shape mismatch shows up as its ERROR line, not
+     * as a silent "armed".
      */
     private Step armedStep() {
         return ctx -> {
@@ -127,8 +132,9 @@ public final class LightOverlayFeature implements Feature {
             Toggles toggles = ctx.toggles();
             ctx.log()
                 .info(
-                    "[LightOverlay] armed — F7 overlay marks light <= {} (every dimension). "
-                        + "Applied while NEI's class loads; client-side, so only clients running Patchee see it",
+                    "[LightOverlay] armed — F7 overlay threshold asked for light <= {} (every dimension); "
+                        + "NEI's class is present, the transformer logs the patch result when it loads. "
+                        + "Client-side: only clients running Patchee see it",
                     LightOverlayThreshold.clampMaxLight(toggles.lightOverlayMaxNormal()));
             return Outcome.APPLIED;
         };

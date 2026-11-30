@@ -109,7 +109,8 @@ public class LightOverlayTransformer implements IClassTransformer {
             default:
                 LOG.error(
                     "[LightOverlay] {} does not have the NEI shape this patch knows — NEI left exactly as it ships. "
-                        + "Expected exactly one of each comparison pattern; the file is most likely a different NEI version.",
+                        + "Expected exactly one of each comparison pattern, both inside getSpawnMode(int); "
+                        + "the file is most likely a different NEI version.",
                     TARGET_CLASS);
                 return original;
         }
