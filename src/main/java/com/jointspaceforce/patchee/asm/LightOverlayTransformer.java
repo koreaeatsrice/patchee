@@ -34,6 +34,21 @@ public class LightOverlayTransformer implements IClassTransformer {
 
     private static final Logger LOG = LogManager.getLogger("patchee");
 
+    private final LightOverlaySettings settingsOverride;
+
+    /** Reads the values from the game directory's config file on each class load. */
+    public LightOverlayTransformer() {
+        this(null);
+    }
+
+    /**
+     * Builds a transformer over the given settings instead of reading the working directory; the no-arg constructor is
+     * what Forge uses.
+     */
+    public LightOverlayTransformer(LightOverlaySettings settings) {
+        this.settingsOverride = settings;
+    }
+
     @Override
     public byte[] transform(String name, String transformedName, byte[] basicClass) {
         // Runs for every class the loader sees: the name check comes first.
@@ -59,7 +74,7 @@ public class LightOverlayTransformer implements IClassTransformer {
     }
 
     private byte[] patch(byte[] original) {
-        LightOverlaySettings settings = LightOverlaySettings.read();
+        LightOverlaySettings settings = settingsOverride != null ? settingsOverride : LightOverlaySettings.read();
         String source = settings.fromFile() ? settings.path()
             : "the built-in defaults (" + settings.path() + " not read)";
         if (!settings.enabled()) {

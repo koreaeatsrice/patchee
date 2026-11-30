@@ -20,7 +20,7 @@ import cpw.mods.fml.relauncher.Side;
  * owner wants marks only in pitch darkness. The value is a literal inside a
  * private method
  * ({@code codechicken.nei.moboverlay.MobOverlayScan$Column#getSpawnMode(int)},
- * NEI 2.8.176+) with no config key, no server sync and no hook, so the only way
+ * NEI 2.8.176-GTNH) with no config key, no server sync and no hook, so the only way
  * to change it is to change that literal.
  *
  * <p>
@@ -80,7 +80,11 @@ public final class LightOverlayFeature implements Feature {
         return "[LightOverlay] failed — NEI's F7 overlay left as stock";
     }
 
-    /** The class transformer handles a missing NEI by itself, so there is no boot-time target gate here. */
+    /**
+     * Stays null: the transformer skips a class it never sees, and {@link #armedStep()}
+     * logs the one "not installed" line for an older NEI, so there is no separate
+     * boot-time target gate wired here.
+     */
     @Override
     public String targetClass() {
         return null;
@@ -97,10 +101,14 @@ public final class LightOverlayFeature implements Feature {
     }
 
     /**
-     * One loud boot line with the effective light level, on the client only —
-     * the side the patch can act on. The transformer reports the patch itself.
-     * An older NEI (or no NEI) never defines the class this patch edits, so
-     * nothing is patched and this line is the only trace.
+     * One loud boot line with the effective light level, on the client only — the
+     * side the patch can act on. The transformer reports the patch itself.
+     *
+     * <p>
+     * The presence check reads this class's class loader for NEI's target class, so
+     * the "armed" line only ever appears when the class this patch edits is really
+     * there. An older NEI, or no NEI at all, logs one "not installed" line instead
+     * and never says "armed".
      */
     private Step armedStep() {
         return ctx -> {
@@ -108,10 +116,18 @@ public final class LightOverlayFeature implements Feature {
                 .getSide() != Side.CLIENT) {
                 return Outcome.SKIPPED;
             }
+            try {
+                Class.forName(LightOverlayPatch.TARGET_CLASS, false, LightOverlayFeature.class.getClassLoader());
+            } catch (ClassNotFoundException | LinkageError missing) {
+                ctx.log()
+                    .info(
+                        "[LightOverlay] NEI 2.8.176-GTNH's MobOverlayScan$Column is not present — F7 overlay left as stock");
+                return Outcome.SKIPPED;
+            }
             Toggles toggles = ctx.toggles();
             ctx.log()
                 .info(
-                    "[LightOverlay] armed — on NEI 2.8.176 or newer, the F7 overlay marks light <= {} (every dimension). "
+                    "[LightOverlay] armed — F7 overlay marks light <= {} (every dimension). "
                         + "Applied while NEI's class loads; client-side, so only clients running Patchee see it",
                     LightOverlayThreshold.clampMaxLight(toggles.lightOverlayMaxNormal()));
             return Outcome.APPLIED;

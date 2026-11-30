@@ -37,7 +37,8 @@ public interface Toggles {
     /**
      * LightOverlay: the owner's max light level (marked at light &le; this), in
      * every dimension. NEI marks a block below its comparison constant, so the
-     * constant is this value + 1.
+     * constant is this value + 1. The same constant is also the sky-light level
+     * at which NEI draws a marked block in yellow rather than red.
      */
     int lightOverlayMaxNormal();
 

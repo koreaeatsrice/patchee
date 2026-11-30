@@ -69,7 +69,7 @@ public class Config {
     private static final String LIGHT_OVERLAY_NORMAL_COMMENT = "LightOverlay: the light level at which NEI's F7 overlay marks a block, in every dimension "
         + "(the Nether included; it has no separate value). 0 = only pitch-dark blocks are marked (the default). "
         + "7 = NEI's own default. The overlay's look is NEI's own style: its colour grid by default, or the X if that style is picked. "
-        + "The same number also moves the sky-light boundary between NEI's two grid shades. Client-side only. Needs NEI 2.8.176 or newer.";
+        + "The same number is also the sky-light level at which NEI draws a marked block in yellow rather than red. Client-side only. Tested on NEI 2.8.176-GTNH; a different NEI shape is left exactly as it ships.";
 
     public static boolean enabled = true;
     public static String[] extraDollyClasses = new String[0];

@@ -49,7 +49,7 @@ if (FMLCommonHandler.instance().getSide() != Side.SERVER) {
 ```
 
 Real cases: `GlassBreakFeature.java:126`, `TeamChunkCapFeature.java:145`. A client-only step checks
-`!= Side.CLIENT`: `LightOverlayFeature.java:108`, `PollutionConfigFeature.java:245`,
+`!= Side.CLIENT`: `LightOverlayFeature.java:116`, `PollutionConfigFeature.java:245`,
 `PollutionVisualsFeature.java:164`. `PollutionVisualsFeature.java:115` decides the side before it looks for
 GregTech, so a dedicated server logs one line and does nothing.
 

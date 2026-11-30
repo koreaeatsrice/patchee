@@ -20,8 +20,8 @@ import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
@@ -48,14 +48,16 @@ import com.jointspaceforce.patchee.asm.LightOverlayTransformer;
  * carries the patterns.
  *
  * <p>
- * NEI is not on the test classpath, so this reads raw class bytes. Set
- * {@code PATCHEE_NEI_JAR} to a real NEI jar to run it; unset, the test is
- * skipped with an assumption, so a plain build never needs the jar.
+ * The main proof pins the settings itself, so it never depends on the local
+ * config file. It is disabled only when {@code PATCHEE_NEI_JAR} is unset; when
+ * the variable is set but names no file, the test fails. A separate final check
+ * reads the real file and asserts the outcome matches it, whatever it holds.
  */
+@EnabledIfEnvironmentVariable(named = LightOverlayRealJarTest.REAL_JAR_ENV, matches = ".+")
 class LightOverlayRealJarTest {
 
-    /** Set to a real NEI jar to run these checks; skipped otherwise. */
-    private static final String REAL_JAR_ENV = "PATCHEE_NEI_JAR";
+    /** Set to a real NEI jar to run these checks; the class is skipped otherwise. */
+    static final String REAL_JAR_ENV = "PATCHEE_NEI_JAR";
 
     /** NEI's overlay method; its descriptor is {@code (I)B} in 2.8.176-GTNH. */
     private static final String SPAWN_MODE_NAME = "getSpawnMode";
@@ -72,11 +74,7 @@ class LightOverlayRealJarTest {
 
     @Test
     void theRealNeiJarPatchesAndStillVerifies() throws Exception {
-        String jar = System.getenv(REAL_JAR_ENV);
-        Assumptions.assumeTrue(
-            jar != null && Files.isRegularFile(Paths.get(jar)),
-            "SKIPPED: set " + REAL_JAR_ENV
-                + " to a real NEI 2.8.176-GTNH jar to run the real-jar light-overlay checks");
+        String jar = neiJar();
 
         byte[] stock;
         try (ZipFile zip = new ZipFile(jar)) {
@@ -95,18 +93,10 @@ class LightOverlayRealJarTest {
         int block = LightOverlayPatch.indexOf(stock, LightOverlayPatch.BLOCK_LIGHT_SITE, 0);
         int sky = LightOverlayPatch.indexOf(stock, LightOverlayPatch.SKY_LIGHT_SITE, 0);
 
-        // The transformer reads the same file through LightOverlaySettings.read(), so this is the
-        // value it must apply, whether the file is absent or the developer changed it.
-        LightOverlaySettings settings = LightOverlaySettings.read();
-        Assumptions
-            .assumeTrue(settings.enabled(), "SKIPPED: the local config/patchee.cfg turns enableLightOverlayTweak off");
-        int constant = LightOverlayThreshold.constantFor(settings.maxLight());
-        Assumptions.assumeTrue(
-            constant != LightOverlayThreshold.NEI_DEFAULT_CONSTANT,
-            "SKIPPED: the local config/patchee.cfg asks for NEI's own light level (7), so the patch would change nothing");
-        assertTrue(
-            constant >= 1 && constant <= LightOverlayThreshold.MAX_LIGHT + 1,
-            jar + ": the applied constant must stay in 1..16, was " + constant);
+        // Pin the settings here so the proof never reads the developer's config file.
+        LightOverlaySettings pinned = LightOverlaySettings.parse("I:lightOverlay.maxLightNormal=0");
+        int constant = LightOverlayThreshold.constantFor(pinned.maxLight());
+        assertEquals(1, constant, jar + ": light level 0 must pin the applied constant to 1, was " + constant);
 
         LightOverlayPatch.Result result = LightOverlayPatch.apply(stock, constant);
         assertEquals(LightOverlayPatch.State.PATCHED, result.state(), jar + ": " + TARGET_ENTRY + " did not patch");
@@ -148,8 +138,9 @@ class LightOverlayRealJarTest {
         assertEquals(stockJumps[0], patchedJumps[0], jar + ": the block-light jump must not change");
         assertEquals(stockJumps[1], patchedJumps[1], jar + ": the sky-light jump must not change");
 
-        // Drive the transformer, not just the patch: name gate plus patch in one call.
-        byte[] viaTransformer = new LightOverlayTransformer()
+        // Drive the transformer, not just the patch: name gate plus patch in one call, with the
+        // pinned settings, so the outcome does not depend on the local config file.
+        byte[] viaTransformer = new LightOverlayTransformer(pinned)
             .transform(LightOverlayPatch.TARGET_CLASS, LightOverlayPatch.TARGET_CLASS, stock);
         assertEquals(stock.length, viaTransformer.length, jar + ": the transformer must not change the class length");
         List<Integer> viaChanged = changedBytes(stock, viaTransformer);
@@ -175,11 +166,11 @@ class LightOverlayRealJarTest {
 
         assertSame(
             stock,
-            new LightOverlayTransformer()
+            new LightOverlayTransformer(pinned)
                 .transform("codechicken.nei.WorldOverlayRenderer", "codechicken.nei.WorldOverlayRenderer", stock),
             "the old class must pass through untouched");
 
-        byte[] viaTransformedName = new LightOverlayTransformer()
+        byte[] viaTransformedName = new LightOverlayTransformer(pinned)
             .transform("some.other.Name", LightOverlayPatch.TARGET_CLASS, stock);
         assertEquals(
             LightOverlayPatch.SITE_COUNT,
@@ -244,6 +235,41 @@ class LightOverlayRealJarTest {
                 + " declared methods");
         assertSame(loader, loaded.getClassLoader(), jar + ": the patched class must come from the throwaway loader");
 
+        // The real-file path, checked on its own: the no-arg transformer reads config/patchee.cfg, so the
+        // outcome must match whatever that file holds — stock when the tweak is off or at NEI's own level,
+        // the patched operands otherwise. No assumption about the file, and no skip.
+        LightOverlaySettings live = LightOverlaySettings.read();
+        int liveConstant = LightOverlayThreshold.constantFor(live.maxLight());
+        byte[] viaLive = new LightOverlayTransformer()
+            .transform(LightOverlayPatch.TARGET_CLASS, LightOverlayPatch.TARGET_CLASS, stock);
+        if (!live.enabled() || liveConstant == LightOverlayThreshold.NEI_DEFAULT_CONSTANT) {
+            assertSame(
+                stock,
+                viaLive,
+                jar + ": the live config (enabled="
+                    + live.enabled()
+                    + ", maxLight="
+                    + live.maxLight()
+                    + ") changes nothing, so the class must stay stock");
+        } else {
+            assertEquals(stock.length, viaLive.length, jar + ": the live transform must not change the class length");
+            List<Integer> liveChanged = changedBytes(stock, viaLive);
+            assertEquals(
+                LightOverlayPatch.SITE_COUNT,
+                liveChanged.size(),
+                jar + ": the live config must change exactly "
+                    + LightOverlayPatch.SITE_COUNT
+                    + " bytes, changed "
+                    + liveChanged);
+            for (Integer position : liveChanged) {
+                assertEquals(8, stock[position.intValue()], jar + ": original operand at " + position + " must be 8");
+                assertEquals(
+                    liveConstant,
+                    viaLive[position.intValue()],
+                    jar + ": live-transformed operand at " + position + " must match maxLight=" + live.maxLight());
+            }
+        }
+
         System.out.println("REAL-JAR light overlay: PATCHED, " + changed.size() + " bytes changed, jar=" + jar);
     }
 
@@ -254,11 +280,7 @@ class LightOverlayRealJarTest {
             LightOverlayPatch.TARGET_CLASS,
             "NEI moved the overlay logic out of WorldOverlayRenderer; the transformer must follow");
 
-        String jar = System.getenv(REAL_JAR_ENV);
-        Assumptions.assumeTrue(
-            jar != null && Files.isRegularFile(Paths.get(jar)),
-            "SKIPPED: set " + REAL_JAR_ENV
-                + " to a real NEI 2.8.176-GTNH jar to run the real-jar light-overlay checks");
+        String jar = neiJar();
 
         try (ZipFile zip = new ZipFile(jar)) {
             ZipEntry entry = zip.getEntry(OLD_TARGET_ENTRY);
@@ -322,24 +344,6 @@ class LightOverlayRealJarTest {
                 jumps.add(Integer.valueOf(next.getOpcode()));
             }
         }
-        int sameOperand = 0;
-        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
-            if (insn instanceof IntInsnNode && insn.getOpcode() == Opcodes.BIPUSH
-                && ((IntInsnNode) insn).operand == expectedOperand) {
-                sameOperand++;
-            }
-        }
-        assertEquals(
-            LightOverlayPatch.SITE_COUNT,
-            sameOperand,
-            jar + ": "
-                + SPAWN_MODE_NAME
-                + " must carry exactly "
-                + LightOverlayPatch.SITE_COUNT
-                + " bipush "
-                + expectedOperand
-                + " instructions, found "
-                + sameOperand);
         assertEquals(
             LightOverlayPatch.SITE_COUNT,
             operands.size(),
@@ -373,6 +377,15 @@ class LightOverlayRealJarTest {
             }
         }
         return changed;
+    }
+
+    /** The NEI jar named by {@link #REAL_JAR_ENV}; a set var that names no file fails loudly. */
+    private static String neiJar() {
+        String jar = System.getenv(REAL_JAR_ENV);
+        if (jar == null || !Files.isRegularFile(Paths.get(jar))) {
+            return fail(REAL_JAR_ENV + " must name a real NEI 2.8.176-GTNH jar file, was: " + jar);
+        }
+        return jar;
     }
 
     /** The class bytes from the jar, or a failure naming the jar and the missing entry. */

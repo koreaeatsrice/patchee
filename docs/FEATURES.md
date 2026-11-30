@@ -28,7 +28,7 @@ Patchee rewrites VeinMiner's settings at every server start, so only sand (both 
 
 ## NEI F7 overlay
 
-Client-side only. NEI 2.8.176 draws the F7 overlay as a colour grid by default, and the X is one of NEI's own style options. Needs NEI 2.8.176 or newer. On an older NEI this class does not exist, so the transformer never sees it and nothing is patched. Patchee sets only the light level the overlay marks at, so on a client that has Patchee the overlay marks only pitch-dark blocks, in either look. Both comparisons move with the number: the gate that decides whether a block is marked, and the sky-light boundary between NEI's two grid shades. Without the jar, F7 marks more blocks than can really spawn. Switch: `enableLightOverlayTweak`.
+Client-side only. NEI 2.8.176 draws the F7 overlay as a colour grid by default, and the X is one of NEI's own style options. Tested on NEI 2.8.176-GTNH; a different NEI shape is left exactly as it ships. On an older NEI this class does not exist, so the transformer never sees it and nothing is patched. Patchee sets only the light level the overlay marks at, so on a client that has Patchee the overlay marks only pitch-dark blocks, in either look. Both comparisons move with the number: the gate that decides whether a block is marked, and the sky-light level at which NEI draws a marked block in yellow rather than red. A low value such as the default 0 puts nearly every marked block in the yellow colour, because most marked blocks have sky light above the boundary. Without the jar, F7 marks more blocks than can really spawn. Switch: `enableLightOverlayTweak`.
 
 ## Twilight Forest
 

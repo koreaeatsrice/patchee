@@ -73,15 +73,17 @@ The same test class also reads Patchee's own `SuperTankFeature.class` (no third-
 
 `LightOverlayRealJarTest` reads `codechicken/nei/moboverlay/MobOverlayScan$Column.class` from a real NEI jar and
 asserts the two comparison sites, the two-operand diff and that the patched class still verifies. It runs only when
-`PATCHEE_NEI_JAR` is set. The expected constant comes from the same `config/patchee.cfg` the transformer reads, so a
-local file that turns the tweak off, or asks for NEI's own level 7, skips the test with an assumption instead of
-failing it:
+`PATCHEE_NEI_JAR` is set. The main proof pins its own settings, so it never depends on the local `config/patchee.cfg`
+and never skips on it. It is disabled only when `PATCHEE_NEI_JAR` is unset, and a variable that is set but names no
+file fails. A separate final check reads the real file and asserts the outcome matches it, whatever it holds:
 
 ```sh
 PATCHEE_NEI_JAR=/path/to/nei.jar ./gradlew test --rerun-tasks
 ```
 
-Unset, the checks that read a third-party jar are skipped with a JUnit assumption, so a plain build needs no third-party jar; the check that reads Patchee's own class always runs. That exemption is for
+Unset, all of them are skipped (a JUnit assumption, or an
+`@EnabledIfEnvironmentVariable` condition for `LightOverlayRealJarTest`), except the check that reads Patchee's own
+class, which always runs, so a plain build needs no third-party jar. That exemption is for
 **third-party** jars only, which we may not redistribute. Forge's own classes are part of the build and must never
 be skipped: use `HandshakeModListPatchTest` as the pattern when the patch depends on FML's own shape. Do not
 commit the jar.

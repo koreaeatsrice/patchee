@@ -7,11 +7,12 @@ package com.jointspaceforce.patchee.features;
  * <p>
  * NEI marks a block where its light value is <b>below</b> a comparison
  * constant, and its constant is the hardcoded {@code 8} (light 0-7 are
- * marked). The same constant is also NEI's sky-light boundary between its two
- * grid shades. The owner speaks in the level the overlay should mark
- * <b>at</b>, so this class exposes the owner's number {@code N} and converts it
- * with {@code N + 1}: N = 0 &rArr; 1 (only pitch dark), N = 7 &rArr; 8 (NEI's
- * own default).
+ * marked). The same constant is also the sky-light level at which NEI draws a
+ * marked block in yellow rather than red: at or above it the block is yellow,
+ * below it the block is red. The owner speaks in the level the overlay should
+ * mark <b>at</b>, so this class exposes the owner's number {@code N} and
+ * converts it with {@code N + 1}: N = 0 &rArr; 1 (only pitch dark), N = 7
+ * &rArr; 8 (NEI's own default).
  *
  * <p>
  * Values are clamped to the light range Minecraft actually has (0-15), so a
