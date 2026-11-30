@@ -9,13 +9,14 @@ package com.jointspaceforce.patchee.features;
  * {@code codechicken.nei.moboverlay.MobOverlayScan$Column.getSpawnMode(int)}.
  * 2.8.172-GTNH and 2.8.173-GTNH kept the same two comparisons in
  * {@code codechicken.nei.WorldOverlayRenderer#getSpawnMode(Chunk, int, int, int)}.
- * Inside it NEI compares light against a hardcoded literal {@code 8} twice:
+ * Inside it NEI compares a block-light value and a sky-light value against a
+ * hardcoded literal {@code 8}:
  *
  * <ul>
  * <li>{@code bipush 8} followed by {@code if_icmpge} — the block-light gate:
- * "light 8 or more is not a spawn candidate";</li>
+ * "block light 8 or more is not a spawn candidate";</li>
  * <li>{@code bipush 8} followed by {@code if_icmplt} — the sky-light colour
- * pick: 8 or more picks mode 1, less than 8 picks mode 2.</li>
+ * pick: sky light 8 or more picks mode 1, less than 8 picks mode 2.</li>
  * </ul>
  *
  * <p>

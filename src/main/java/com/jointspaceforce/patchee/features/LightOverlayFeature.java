@@ -15,10 +15,10 @@ import cpw.mods.fml.relauncher.Side;
  * Overrides NEI's F7 light/mob-spawn overlay threshold, on the client.
  *
  * <p>
- * NEI's overlay marks blocks whose light is below a hardcoded threshold
- * (comparison constant {@code 8}: light 0-7 is marked, 8 or more is not). The
- * owner wants marks only on blocks with no block light (block light 0). The value is a literal inside a
- * private method
+ * NEI's overlay marks blocks whose block light is below a hardcoded threshold
+ * (comparison constant {@code 8}: block light 0-7 is marked, block light 8 or
+ * more is not). The owner wants marks only on blocks with no block light
+ * (block light 0). The value is a literal inside a private method
  * ({@code codechicken.nei.moboverlay.MobOverlayScan$Column#getSpawnMode(int)},
  * NEI 2.8.174-GTNH) with no config key, no server sync and no hook, so the only way
  * to change it is to change that literal.
@@ -131,8 +131,7 @@ public final class LightOverlayFeature implements Feature {
             }
             if (!targetClassPresent(LightOverlayFeature.class.getClassLoader())) {
                 ctx.log()
-                    .info(
-                        "[LightOverlay] MobOverlayScan$Column is not present (NEI older than 2.8.174-GTNH) — F7 overlay left as stock");
+                    .info("[LightOverlay] MobOverlayScan$Column is not present — F7 overlay left as stock");
                 return Outcome.SKIPPED;
             }
             Toggles toggles = ctx.toggles();
