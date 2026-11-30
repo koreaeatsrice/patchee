@@ -122,12 +122,13 @@ how the synthetic unit-test shape is checked against the real class.
 
 It checks, on the live bytes:
 
-1. the class is patched: the jump clamp holds `+0.4` (twice the Advanced Nano's
-   stock `0.2`), and `0.4f` appears **twice** in the patched method because IC2's
-   own sideways-forward argument is also `0.4f` — the tool anchors the stored one
-   to the jump site (`isJumpKeyDown -> ifeq -> ldc 0.4f -> fstore`) and requires
-   the injected `-0.4f` store to sit before the sneak branch's join label in the
-   same local, so up and down match; the stock `0.1f`
+1. the class is patched: the jump clamp holds `+0.2875` (5.75 blocks a second,
+   halfway between the Advanced Nano's `0.2` / 4 and creative's `0.375` / 7.5), and `0.2875f` appears once in
+   the patched method, stored by the following `fstore` — the tool anchors that
+   store to the jump site (`isJumpKeyDown -> ifeq -> ldc 0.2875 -> fstore`) and
+   requires the injected `-0.2875f` store to sit before the sneak branch's join
+   label in the same local, so up and down match; IC2's own sideways-forward
+   `0.4f` is separate and untouched; the stock `0.1f`
    is gone but the stock `-0.1f` is deliberately kept (other mods match stock
    literals by value), `-0.025f` untouched, and the `0.6d` ascent ceiling still
    present with no `0.6f` written;
@@ -162,8 +163,8 @@ java -cp "$OUT:$ASM:$ASMT:$LW:$LOG4J:$MC" ChestplateCheck "$IC2" "$OUT"
 javap -p -c "$OUT/ItemArmorQuantumSuit.patched.class" | sed -n '/useJetpack/,/^$/p'
 ```
 
-Expected: `RESULT: 18/18 PASS`, and the `javap` output shows `ldc 0.4` where the
-shipped class has `ldc 0.1` for the jump clamp (that `0.4f` is stored by the
-following `fstore`; IC2's own sideways-forward `0.4f` is not), followed by the
-stock `ldc -0.1f / fstore` and then the injected `ldc -0.4f / fstore`, with an
-`ifeq` past an `iconst_0; ireturn` at the top of `useJetpack`.
+Expected: `RESULT: 18/18 PASS`, and the `javap` output shows `ldc 0.2875` where the
+shipped class has `ldc 0.1` for the jump clamp (that `0.2875f` is stored by the
+following `fstore`; IC2's own sideways-forward `0.4f` is separate and untouched),
+followed by the stock `ldc -0.1f / fstore` and then the injected `ldc -0.2875f /
+fstore`, with an `ifeq` past an `iconst_0; ireturn` at the top of `useJetpack`.

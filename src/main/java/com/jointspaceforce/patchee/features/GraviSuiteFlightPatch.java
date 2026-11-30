@@ -63,7 +63,7 @@ import org.objectweb.asm.tree.VarInsnNode;
  * <b>1. No vertical rewrite.</b> The Advanced Nano keeps GraviSuite's own stock
  * vertical hover clamps: {@value #HOVER_JUMP_CLAMP} up with jump and
  * {@value #SNEAK_CLAMP} down with sneak, equal in magnitude. That is its rung on
- * the flight ladder — the lowest one, below the IC2 Quantum's 0.4 — and it is not
+ * the flight ladder — the lowest one, below the IC2 Quantum's 0.2875 — and it is not
  * trimmed towards the 0.1156 sideways speed or towards any other number, because
  * the ladder is vertical (see {@link FlightTiers}). This patch never rewrites
  * either clamp.

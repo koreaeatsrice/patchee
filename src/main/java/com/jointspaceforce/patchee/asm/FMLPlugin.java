@@ -20,8 +20,9 @@ import cpw.mods.fml.relauncher.IFMLLoadingPlugin;
  * limits on the server, FinalCastleBreak
  * redirects Twilight Forest's castle and thorn call sites on the server,
  * ChestplateFlight raises the IC2 Quantum Chestplate's hover climb and sink to
- * twice the Advanced Nano's stock speed and keeps a standing player from counting
- * as flying, GraviSuiteFlight adds only the shift+space hold and the ground guard
+ * the midpoint between the Advanced Nano's stock speed and creative flight, and
+ * keeps a standing player from counting as flying, GraviSuiteFlight adds only
+ * the shift+space hold and the ground guard
  * to GraviSuite's Advanced Jetpack (which the Advanced Nano Chestplate inherits,
  * leaving its stock 0.2 hover clamps alone), HandshakeModList observes FML's
  * client mod-list

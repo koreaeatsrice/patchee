@@ -19,7 +19,7 @@ import com.jointspaceforce.patchee.features.GraviSuiteFlightPatch;
  * The edits live in {@code ItemAdvancedJetPack.useJetpack(EntityPlayer,
  * boolean)}. The Advanced Nano keeps GraviSuite's own stock hover clamps — 0.2 up,
  * 0.2 down — so nothing here changes its rise or sink; that is the lowest rung of
- * the flight ladder, below the IC2 Quantum's 0.4. What this adds is a shift+space
+ * the flight ladder, below the IC2 Quantum's 0.2875. What this adds is a shift+space
  * branch that holds altitude instead of sinking, and an early return that keeps a
  * player standing on the ground from being treated as flying. See
  * {@link GraviSuiteFlightPatch} for the byte-level detail.
