@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.4] - 2026-11-30
+
+### Bug Fixes
+- **lightoverlay**: retarget the F7 patch to NEI 2.8.176's MobOverlayScan$Column (#23) ([`69919bb`](https://github.com/koreaeatsrice/patchee/commit/69919bb8a9dd3f575721988574872f292dd9aeee))
+- **supertank**: clear the debuffs while an empty tank is carried (#22) ([`537e8ba`](https://github.com/koreaeatsrice/patchee/commit/537e8ba5b709e696ee10dcb7ab130f11ef237cff))
+
+### Contributors
+
+- @koreaeatsrice
+
+**Full changelog**: https://github.com/koreaeatsrice/patchee/compare/v1.10.3...v1.10.4
+
 ## [1.10.3] - 2026-11-30
 
 ### Bug Fixes
