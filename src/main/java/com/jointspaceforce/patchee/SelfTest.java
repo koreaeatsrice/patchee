@@ -46,6 +46,7 @@ import com.jointspaceforce.patchee.features.GlassBreakFeature;
 import com.jointspaceforce.patchee.features.GreenscreenHammerFeature;
 import com.jointspaceforce.patchee.features.GtppFishTrapFeature;
 import com.jointspaceforce.patchee.features.SuperTankDecision;
+import com.jointspaceforce.patchee.features.SuperTankFeature;
 import com.jointspaceforce.patchee.features.TeamChunkCapFeature;
 import com.jointspaceforce.patchee.features.VeinConfigFeature;
 
@@ -301,7 +302,9 @@ public final class SelfTest {
      * The Super Tank rule, called with plain booleans: the server side of a
      * Patchee client clears, the local client clears, and a stock (or unknown)
      * client, a player carrying nothing and a player with no effects are left
-     * alone — GregTech's own debuff and timer stay theirs.
+     * alone — GregTech's own debuff and timer stay theirs. The carried-item rule
+     * is checked with plain strings: the GT storage metas count even with no
+     * contents, and another machine or another mod's item does not.
      */
     private void checkSuperTankDecision() {
         check("patchee client cleared", SuperTankDecision.shouldClear(false, true, true, true));
@@ -309,6 +312,10 @@ public final class SelfTest {
         check("stock client untouched", !SuperTankDecision.shouldClear(false, false, true, true));
         check("no tank untouched", !SuperTankDecision.shouldClear(false, true, false, true));
         check("no effects untouched", !SuperTankDecision.shouldClear(false, true, true, false));
+        check("empty tank counts", SuperTankFeature.isSuperStorage("gregtech.common.blocks.ItemMachines", 130));
+        check("empty chest counts", SuperTankFeature.isSuperStorage("gregtech.common.blocks.ItemMachines", 139));
+        check("other GT machine ignored", !SuperTankFeature.isSuperStorage("gregtech.common.blocks.ItemMachines", 100));
+        check("other mod item ignored", !SuperTankFeature.isSuperStorage("net.minecraft.item.Item", 130));
     }
 
     // ---- 3. Patchee's VeinMiner config (VeinConfig) ------------------------

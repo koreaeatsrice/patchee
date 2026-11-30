@@ -41,6 +41,11 @@ import org.objectweb.asm.tree.TypeInsnNode;
  * with ASM instead of loading them. Set {@code PATCHEE_GREGTECH_JAR} to a real
  * GregTech jar to run it; unset, the test is skipped with an assumption, so a
  * plain build never needs the jar.
+ *
+ * <p>
+ * The same file also proves Patchee's own matcher no longer reads contents while
+ * GT's {@code onUpdate} still does: that check reads Patchee's own compiled class
+ * and always runs.
  */
 class SuperTankRealJarTest {
 
@@ -172,6 +177,82 @@ class SuperTankRealJarTest {
                 + " ("
                 + facts.potionFields
                 + ")");
+    }
+
+    /**
+     * Proves the other half of the empty-tank fix: Patchee's own matcher no longer
+     * reads contents while GT's {@code onUpdate} still does. Reads Patchee's own
+     * compiled class from the test classpath — no GregTech jar needed, so this
+     * always runs.
+     */
+    @Test
+    void ourMatcherNoLongerRequiresContents() throws Exception {
+        ClassNode node = new ClassNode();
+        InputStream in = SuperTankRealJarTest.class
+            .getResourceAsStream("/com/jointspaceforce/patchee/features/SuperTankFeature.class");
+        if (in == null) {
+            fail(
+                "SuperTankFeature.class is not on the test classpath — the empty Super Tank fix's own matcher "
+                    + "cannot be checked");
+        }
+        try {
+            new ClassReader(in).accept(node, ClassReader.SKIP_DEBUG);
+        } finally {
+            in.close();
+        }
+
+        Set<String> strings = new LinkedHashSet<String>();
+        Set<Integer> ints = new LinkedHashSet<Integer>();
+        List<String> contentsGates = new ArrayList<String>();
+        List<String> nbtCalls = new ArrayList<String>();
+        for (MethodNode method : node.methods) {
+            for (AbstractInsnNode insn : method.instructions.toArray()) {
+                if (insn instanceof IntInsnNode) {
+                    ints.add(Integer.valueOf(((IntInsnNode) insn).operand));
+                } else if (insn instanceof LdcInsnNode) {
+                    Object constant = ((LdcInsnNode) insn).cst;
+                    if (constant instanceof Integer) {
+                        ints.add((Integer) constant);
+                    } else if (constant instanceof String) {
+                        String text = (String) constant;
+                        strings.add(text);
+                        if ("mItemCount".equals(text) || "mFluid".equals(text)) {
+                            contentsGates.add(method.name + " loads \"" + text + "\"");
+                        }
+                    }
+                } else if (insn instanceof MethodInsnNode) {
+                    MethodInsnNode call = (MethodInsnNode) insn;
+                    if ("net/minecraft/nbt/NBTTagCompound".equals(call.owner)
+                        || "net/minecraftforge/fluids/FluidStack".equals(call.owner)) {
+                        nbtCalls.add(method.name + " calls " + call.owner + "." + call.name);
+                    } else if ("getTagCompound".equals(call.name)) {
+                        nbtCalls.add(method.name + " calls getTagCompound on " + call.owner);
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            contentsGates.isEmpty(),
+            "the empty Super Tank fix must not read contents any more, but SuperTankFeature still loads the "
+                + "GT content keys: "
+                + contentsGates
+                + " — an emptied tank would be skipped and the debuff would stay");
+        assertTrue(
+            nbtCalls.isEmpty(),
+            "the empty Super Tank fix must not inspect NBT or fluid any more, but SuperTankFeature still does: "
+                + nbtCalls
+                + " — the matcher must key off the item class and meta only");
+        assertTrue(
+            ints.contains(Integer.valueOf(130)),
+            "SuperTankFeature has no 130 constant — the GT Super Tank meta gate the empty-tank fix needs is gone");
+        assertTrue(
+            ints.contains(Integer.valueOf(139)),
+            "SuperTankFeature has no 139 constant — the GT Super Chest meta gate the empty-tank fix needs is gone");
+        assertTrue(
+            strings.contains("gregtech.common.blocks.ItemMachines"),
+            "SuperTankFeature never loads \"gregtech.common.blocks.ItemMachines\" — the fix no longer recognises "
+                + "the carried Super Tank or Super Chest item");
     }
 
     /** The jar's {@code ItemMachines.onUpdate}, or a failure naming the jar and the missing method. */

@@ -2,13 +2,20 @@ package com.jointspaceforce.patchee.features;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 
 import org.junit.jupiter.api.Test;
 
+import gregtech.common.blocks.ItemMachines;
+
 /**
- * The one rule the Super Tank fix adds: clear the four debuffs only when the
- * player carries a filled tank/chest, has at least one of the effects, and the
+ * The two rules the Super Tank fix adds: the four debuffs are cleared only when the
+ * player carries a GT Super Tank or Super Chest (empty or full), has at least one of the effects, and the
  * game that asked is either the local client or a client that runs Patchee.
  *
  * <p>
@@ -113,5 +120,61 @@ class SuperTankDecisionTest {
     void theLocalClientAlwaysClearsWhileCarryingAndDebuffed() {
         assertTrue(SuperTankDecision.shouldClear(true, false, true, true), "local client, unknown server handshake");
         assertTrue(SuperTankDecision.shouldClear(true, true, true, true), "local client, known Patchee client");
+    }
+
+    @Test
+    void anEmptySuperTankQualifies() {
+        ItemStack tank = new ItemStack(new ItemMachines(), 1, 130);
+        assertNull(tank.getTagCompound(), "the fixture starts with no NBT at all");
+        assertTrue(SuperTankFeature.isSuperStorage(tank), "a GT Super Tank with no contents must still count");
+    }
+
+    @Test
+    void keysPresentButZeroQualify() {
+        ItemStack tank = new ItemStack(new ItemMachines(), 1, 132);
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setInteger("mItemCount", 0);
+        NBTTagCompound fluid = new NBTTagCompound();
+        fluid.setString("FluidName", "water");
+        fluid.setInteger("Amount", 0);
+        tag.setTag("mFluid", fluid);
+        tank.setTagCompound(tag);
+        assertTrue(
+            SuperTankFeature.isSuperStorage(tank),
+            "0 items and 0 mB is still the tank item, so GT's leftover potion must be cleared");
+    }
+
+    @Test
+    void everyMetaInTheRangeQualifies() {
+        for (int meta = 130; meta <= 139; meta++) {
+            assertTrue(
+                SuperTankFeature.isSuperStorage(new ItemStack(new ItemMachines(), 1, meta)),
+                "meta " + meta + " is a GT Super Tank or Super Chest");
+        }
+        assertFalse(
+            SuperTankFeature.isSuperStorage(new ItemStack(new ItemMachines(), 1, 129)),
+            "meta 129 is below the GT Super Tank range");
+        assertFalse(
+            SuperTankFeature.isSuperStorage(new ItemStack(new ItemMachines(), 1, 140)),
+            "meta 140 is above the GT Super Chest range");
+    }
+
+    @Test
+    void anotherGtMachineDoesNotQualify() {
+        assertFalse(
+            SuperTankFeature.isSuperStorage(new ItemStack(new ItemMachines(), 1, 100)),
+            "meta 100 is another GT machine, not storage");
+    }
+
+    @Test
+    void anotherModsItemDoesNotQualify() {
+        assertFalse(
+            SuperTankFeature.isSuperStorage(new ItemStack(new OtherModItem(), 1, 130)),
+            "another mod's item at meta 130 is not a GT Super Tank");
+        assertFalse(SuperTankFeature.isSuperStorage((ItemStack) null), "no carried item is never a tank");
+    }
+
+    /** Any other item class; the matcher keys on GT's class name, not on the meta alone. */
+    private static final class OtherModItem extends Item {
     }
 }

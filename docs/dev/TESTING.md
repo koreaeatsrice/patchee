@@ -69,6 +69,8 @@ with ASM and asserts that `onUpdate` calls `addPotionEffect` four times, carries
 4096000.0 / 2000000.0 constants, reads `mFluid` and `mItemCount`, checks `MTESuperTank` and `MTESuperChest`
 instanceof, and loads four `Potion` fields.
 
+The same test class also reads Patchee's own `SuperTankFeature.class` (no third-party jar needed) and asserts the matcher holds the 130 and 139 gate and no longer names `mItemCount`, `mFluid`, `NBTTagCompound` or `FluidStack`, while `SuperTankDecisionTest` pins the rule with real `ItemStack`s built on a test-only `gregtech.common.blocks.ItemMachines` stub: no NBT, `mItemCount` 0 and `mFluid` 0 mB all count, and meta 100 or another mod's item does not.
+
 Unset, both are skipped with a JUnit assumption, so a plain build needs no third-party jar. That exemption is for
 **third-party** jars only, which we may not redistribute. Forge's own classes are part of the build and must never
 be skipped: use `HandshakeModListPatchTest` as the pattern when the patch depends on FML's own shape. Do not
