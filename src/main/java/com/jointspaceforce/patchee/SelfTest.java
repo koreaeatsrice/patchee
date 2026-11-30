@@ -39,9 +39,11 @@ import com.jointspaceforce.patchee.features.EnrichedFertilizerRecipeFeature;
 import com.jointspaceforce.patchee.features.FinalCastleBreak;
 import com.jointspaceforce.patchee.features.FinalCastleBreakFeature;
 import com.jointspaceforce.patchee.features.FishTrapMovesFeature;
+import com.jointspaceforce.patchee.features.FishTrapShiftClick;
 import com.jointspaceforce.patchee.features.GlassBreak;
 import com.jointspaceforce.patchee.features.GlassBreakFeature;
 import com.jointspaceforce.patchee.features.GreenscreenHammerFeature;
+import com.jointspaceforce.patchee.features.GtppFishTrapFeature;
 import com.jointspaceforce.patchee.features.SuperTankDecision;
 import com.jointspaceforce.patchee.features.TeamChunkCapFeature;
 import com.jointspaceforce.patchee.features.VeinConfigFeature;
@@ -143,6 +145,7 @@ public final class SelfTest {
         checkFinalCastleBreak(toggles);
         checkEnrichedFertilizerRecipe(toggles);
         checkFishTrapMoves(toggles);
+        checkGtppFishTrap(toggles);
         checkGlassBreak(toggles);
 
         Patchee.LOG.info("[SelfTest] result: {} passed, {} failed", passed, failed);
@@ -1055,6 +1058,62 @@ public final class SelfTest {
                     && ((ItemStack) refused).stackSize == 2);
         } catch (Exception | LinkageError failure) {
             Patchee.LOG.error("[SelfTest] FAIL fishtrapmoves check crashed", failure);
+            failed++;
+        }
+    }
+
+    /**
+     * The GT++ fish-trap check: with the feature on and GT++ installed, the
+     * container class must come up with Patchee's class-load shift-click patch in
+     * place ({@link FishTrapShiftClick#applied()}), and a real container built
+     * against a real tile must show all 15 output slots as {@code SlotNoInput}.
+     * Loading the container class is what runs the transformer, so the very
+     * {@code Class.forName} below is part of the check. The sorter half needs
+     * InventoryBogoSorter, so a missing sorter is an honest SKIP; reflection
+     * only, because neither mod is a compile dependency.
+     */
+    private void checkGtppFishTrap(Toggles toggles) {
+        if (!toggles.featureEnabled(GtppFishTrapFeature.ID)) {
+            Patchee.LOG.info("[SelfTest] SKIP gtppfishtrap - feature disabled in config");
+            return;
+        }
+        Class<?> containerClass;
+        try {
+            containerClass = Class.forName("gtPlusPlus.core.container.ContainerFishTrap");
+        } catch (ClassNotFoundException | LinkageError absent) {
+            Patchee.LOG.info("[SelfTest] SKIP gtppfishtrap - GT++ is not installed");
+            return;
+        }
+        try {
+            Class.forName("com.cleanroommc.bogosorter.BogoSortAPI");
+        } catch (ClassNotFoundException | LinkageError absent) {
+            Patchee.LOG.info("[SelfTest] SKIP gtppfishtrap - InventoryBogoSorter is not installed");
+            return;
+        }
+        try {
+            Class<?> tileClass = Class.forName("gtPlusPlus.core.tileentities.general.TileEntityFishTrap");
+            Object tile = tileClass.getDeclaredConstructor()
+                .newInstance();
+            EntityPlayer player = selfTestPlayer();
+            Container container = (Container) containerClass.getConstructor(InventoryPlayer.class, tileClass)
+                .newInstance(player.inventory, tile);
+            int noInput = 0;
+            for (int i = 0; i < FishTrapShiftClick.TRAP_SLOTS; i++) {
+                Object slot = container.inventorySlots.get(i);
+                if (slot != null && "gtPlusPlus.core.slots.SlotNoInput".equals(
+                    slot.getClass()
+                        .getName())) {
+                    noInput++;
+                }
+            }
+            check(
+                "gtppfishtrap: shift-click patch applied and " + noInput
+                    + "/"
+                    + FishTrapShiftClick.TRAP_SLOTS
+                    + " trap slots read as SlotNoInput",
+                FishTrapShiftClick.applied() && noInput == FishTrapShiftClick.TRAP_SLOTS);
+        } catch (Exception | LinkageError failure) {
+            Patchee.LOG.error("[SelfTest] FAIL gtppfishtrap check crashed", failure);
             failed++;
         }
     }

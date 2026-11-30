@@ -70,7 +70,11 @@ Pollution itself keeps running in full on the server: production, accumulation, 
 
 ## Fish Trap
 
-The HarvestCraft Fish Trap works with InventoryBogoSorter: space+click moves all, alt+click moves the same item, ctrl+click moves one, and middle-click sorts the 18 output slots. Bait from your inventory goes into the trap's bait slot. The move hotkeys work from the server jar alone; middle-click sorting and the sorter's sort button in that GUI need Patchee on the client too. Plain shift-click already works. Switch: `enableFishTrapMoves`.
+The HarvestCraft Fish Trap works with InventoryBogoSorter: space+click moves all, alt+click moves the same item, ctrl+click moves one, and middle-click sorts the 18 output slots. Bait from your inventory goes into the trap's bait slot. The move hotkeys work from the server jar alone; middle-click sorting and the sorter's sort button in that GUI need Patchee on the client too. Plain shift-click already works in Pam's trap: bait goes in and fish come out; GT++'s trap is a different container, covered below. Switch: `enableFishTrapMoves`.
+
+## GT++ fish trap
+
+GT++'s fish trap ignores plain shift-click, so Patchee puts the stock vanilla move back at class load and registers the trap with InventoryBogoSorter, and the trap still takes no input. Switch: `enableGtppFishTrap`.
 
 ## GregTech pollution settings
 

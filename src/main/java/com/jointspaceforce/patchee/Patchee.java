@@ -75,7 +75,10 @@ import cpw.mods.fml.common.event.FMLServerStartedEvent;
  * on a move ({@link com.jointspaceforce.patchee.features.FishTrapMovesFeature}).
  * The move hotkeys (space/alt/ctrl-click) work from the server jar alone;
  * sorting the trap's output with middle-click (and the sorter's sort button in
- * that GUI) needs Patchee on the client too. Plain shift-click already works.
+ * that GUI) needs Patchee on the client too. Plain shift-click already works in
+ * Pam's trap; GT++'s fish trap has its own broken shift-click stub, which
+ * Patchee rewrites at class load
+ * ({@link com.jointspaceforce.patchee.features.GtppFishTrapFeature}).
  *
  * <p>
  * 10. <b>GregTech pollution visuals.</b> On by default
@@ -100,13 +103,14 @@ import cpw.mods.fml.common.event.FMLServerStartedEvent;
  * ({@link com.jointspaceforce.patchee.features.PollutionConfigFeature}).
  *
  * <p>
- * Most fixes are reflection-based against verified runtime names. Six of them
+ * Most fixes are reflection-based against verified runtime names. Seven of them
  * cannot be, because the thing to change lives inside another mod's compiled
  * method with no hook and no config key: the F7 overlay comparison constant
  * (NEI), ServerUtilities' team-limit return value, Twilight Forest's castle and
  * thorn call sites, IC2's Quantum Chestplate flight edits, GraviSuite's
- * Advanced Jetpack flight edits and the entry of FML's handshake mod-list step
- * (for the Super Tank fix). For those six, Patchee's coremod rewrites the
+ * Advanced Jetpack flight edits, the GT++ fish-trap shift-click stub and the
+ * entry of FML's handshake mod-list step
+ * (for the Super Tank fix). For those seven, Patchee's coremod rewrites the
  * class bytes as they load — see
  * {@link com.jointspaceforce.patchee.asm.FMLPlugin} and
  * {@code tools/matcher-check}. Four fixes are partly seen on the client (the F7
