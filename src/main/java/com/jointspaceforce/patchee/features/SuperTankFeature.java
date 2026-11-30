@@ -89,9 +89,16 @@ public final class SuperTankFeature implements Feature {
      * item's NBT contents, but this gate answers a different question: "is this
      * that storage item at all". An emptied tank is the same item, and GT's own
      * potion keeps running for up to ten minutes after the contents are gone, so
-     * contents are deliberately not part of the test. If a future GT renumbers
-     * the metas, the fix simply stops clearing (a safe, narrow failure) —
-     * renumbering this range then is the whole update.
+     * contents are deliberately not part of the test.
+     *
+     * <p>
+     * The range is a pinned dependency, not a guess, and it can fail in two ways. A
+     * GT that renumbers storage elsewhere would make the fix stop clearing; a GT
+     * that renumbers storage elsewhere AND puts another machine on 130-139 would
+     * make it clear that machine's holder too, which over-clears. Neither can happen
+     * silently: {@code SuperTankRealJarTest} reads GT's own {@code MetaTileEntityIDs}
+     * from the jar and fails unless 130-139 is exactly the Super Tank and Super
+     * Chest, so a GT bump that moves them turns the build red instead.
      */
     private static final int SUPER_STORAGE_MIN_META = 130;
     private static final int SUPER_STORAGE_MAX_META = 139;

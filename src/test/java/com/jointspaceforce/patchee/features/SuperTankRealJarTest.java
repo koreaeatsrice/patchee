@@ -1,6 +1,7 @@
 package com.jointspaceforce.patchee.features;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -11,8 +12,10 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -53,6 +56,10 @@ class SuperTankRealJarTest {
     private static final String REAL_JAR_ENV = "PATCHEE_GREGTECH_JAR";
 
     private static final String ITEM_MACHINES_CLASS = "gregtech/common/blocks/ItemMachines";
+
+    private static final String META_ID_ENUM = "gregtech/api/enums/MetaTileEntityIDs";
+
+    private static final String ENUM_INIT_DESC = "(Ljava/lang/String;II)V";
 
     private static final String ON_UPDATE_DESC = "(Lnet/minecraft/item/ItemStack;Lnet/minecraft/world/World;Lnet/minecraft/entity/Entity;IZ)V";
 
@@ -177,6 +184,83 @@ class SuperTankRealJarTest {
                 + " ("
                 + facts.potionFields
                 + ")");
+    }
+
+    /**
+     * Pins the metas the fix gates on to GT's own numbers: 130-139 must be exactly
+     * the Super Tank LV..IV and the Super Chest LV..IV, and nothing else. Without
+     * this, a GT bump that renumbers them would leave the fix clearing for whatever
+     * machine lands on that range — the over-clear failure the matcher's javadoc
+     * warns about.
+     */
+    @Test
+    void theRealJarPutsOnlyTheSuperStorageOnTheGateRange() throws Exception {
+        String jar = System.getenv(REAL_JAR_ENV);
+        Assumptions.assumeTrue(
+            jar != null && Files.isRegularFile(Paths.get(jar)),
+            "set " + REAL_JAR_ENV + " to a real GregTech jar to run the Super Tank real-jar checks");
+
+        Map<String, Integer> idByName = enumIds(readClass(jar, META_ID_ENUM));
+        assertEquals(
+            Integer.valueOf(130),
+            idByName.get("SUPER_TANK_LV"),
+            jar + ": " + META_ID_ENUM + " no longer puts SUPER_TANK_LV at 130 - the fix's lower meta gate is stale");
+        assertEquals(
+            Integer.valueOf(134),
+            idByName.get("SUPER_TANK_IV"),
+            jar + ": " + META_ID_ENUM + " no longer puts SUPER_TANK_IV at 134 - the Super Tank tiers moved");
+        assertEquals(
+            Integer.valueOf(135),
+            idByName.get("SUPER_CHEST_LV"),
+            jar + ": " + META_ID_ENUM + " no longer puts SUPER_CHEST_LV at 135 - the Super Chest tiers moved");
+        assertEquals(
+            Integer.valueOf(139),
+            idByName.get("SUPER_CHEST_IV"),
+            jar + ": " + META_ID_ENUM + " no longer puts SUPER_CHEST_IV at 139 - the fix's upper meta gate is stale");
+        for (Map.Entry<String, Integer> entry : idByName.entrySet()) {
+            int id = entry.getValue()
+                .intValue();
+            if (id < 130 || id > 139) continue;
+            String name = entry.getKey();
+            assertTrue(
+                name.startsWith("SUPER_TANK_") || name.startsWith("SUPER_CHEST_"),
+                jar + ": "
+                    + META_ID_ENUM
+                    + " puts "
+                    + name
+                    + " at "
+                    + id
+                    + ", inside the 130-139 range the fix treats as Super Tank / Super Chest - the fix would "
+                    + "clear the four debuffs for that machine's holder");
+        }
+    }
+
+    /** Every enum constant's id, read from the enum's own {@code <clinit>} constructor calls. */
+    private static Map<String, Integer> enumIds(ClassNode node) {
+        Map<String, Integer> ids = new LinkedHashMap<String, Integer>();
+        for (MethodNode method : node.methods) {
+            if (!"<clinit>".equals(method.name)) continue;
+            String name = null;
+            int lastInt = Integer.MIN_VALUE;
+            for (AbstractInsnNode insn : method.instructions.toArray()) {
+                if (insn instanceof LdcInsnNode && ((LdcInsnNode) insn).cst instanceof String) {
+                    name = (String) ((LdcInsnNode) insn).cst;
+                } else if (insn instanceof IntInsnNode) {
+                    lastInt = ((IntInsnNode) insn).operand;
+                } else if (insn instanceof MethodInsnNode) {
+                    MethodInsnNode call = (MethodInsnNode) insn;
+                    if ("<init>".equals(call.name) && ENUM_INIT_DESC.equals(call.desc) && name != null) {
+                        ids.put(name, Integer.valueOf(lastInt));
+                        name = null;
+                        lastInt = Integer.MIN_VALUE;
+                    }
+                }
+            }
+        }
+        assertFalse(
+            ids.isEmpty(),
+            META_ID_ENUM + ": no enum constructor calls found - the parser or the class shape is stale");
+        return ids;
     }
 
     /**
