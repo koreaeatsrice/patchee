@@ -38,17 +38,17 @@ import com.jointspaceforce.patchee.features.ChestplateFlightPatch;
  * Checks, all against {@code ic2/core/item/armor/ItemArmorQuantumSuit.class}:
  *
  * <ol>
- * <li>the shipped bytes are patched: the jump clamp now holds {@code +0.4} (twice
- * the Advanced Nano's stock {@code 0.2}), so the chestplate rises at 0.4 a tick.
- * The {@code 0.4f} appears <b>twice</b> in the patched method, because IC2's own
- * sideways-forward argument is also {@code 0.4f}; only <b>one</b> of them is
- * stored, the ascent clamp, as {@code LDC 0.4f} followed by {@code FSTORE}. The
- * descent is injected as {@code -0.4f} right after the stock {@code -0.1f}
- * store, so rising and sinking match; the stock {@code 0.1f} is gone but the
- * stock {@code -0.1f} is deliberately <b>kept</b> (value-matching mixins must
- * keep their targets); {@code -0.025f} untouched; and the {@code 0.6d} ascent
- * ceiling still there (this patch no longer writes it, and must never write
- * {@code 0.6f});</li>
+ * <li>the shipped bytes are patched: the jump clamp now holds {@code +0.2875}
+ * (the midpoint of the Advanced Nano's {@code 0.2} and creative's {@code 0.375}),
+ * so the chestplate rises at 0.2875 a tick. The {@code 0.2875f} appears once in
+ * the patched method, the ascent clamp, stored as {@code LDC 0.2875f} followed by
+ * {@code FSTORE}; IC2's own sideways-forward argument is a separate {@code 0.4f}
+ * and is left untouched. The descent is injected as {@code -0.2875f} right after
+ * the stock {@code -0.1f} store, so rising and sinking match; the stock
+ * {@code 0.1f} is gone but the stock {@code -0.1f} is deliberately <b>kept</b>
+ * (value-matching mixins must keep their targets); {@code -0.025f} untouched;
+ * and the {@code 0.6d} ascent ceiling still there (this patch no longer writes
+ * it, and must never write {@code 0.6f});</li>
  * <li>the ground guard is injected as the first seven instructions (a hover-flag
  * {@code ILOAD 2} test, the hook call test, and the {@code return false}), followed
  * by the {@code F_SAME} frame at its join point;</li>
@@ -96,10 +96,10 @@ public class ChestplateCheck {
         VarInsnNode jumpStore = jumpClampStore(after);
         Float jumpValue = jumpClampValue(after);
         check(
-            "the stored 0.4f is anchored at the jump site (isJumpKeyDown -> ifeq -> ldc 0.4f -> fstore)",
+            "the stored ascent is anchored at the jump site (isJumpKeyDown -> ifeq -> ldc ascent -> fstore)",
             jumpStore != null && jumpValue != null
                 && Float.compare(jumpValue.floatValue(), ascent) == 0
-                && count(after, Float.valueOf(ascent)) == 2
+                && count(after, Float.valueOf(ascent)) == 1
                 && floatStores(after, ascent) == 1
                 && onlyFloatStoreIs(after, ascent, jumpStore),
             floats(after) + " stores=" + floatStores(after, ascent) + " jumpStore="
@@ -148,7 +148,7 @@ public class ChestplateCheck {
         MethodNode bothMethod = method(both.bytes());
         check(
             "Hodgepodge-first bytes still patched",
-            both.state() == ChestplateFlightPatch.State.PATCHED && count(bothMethod, Float.valueOf(ascent)) == 2
+            both.state() == ChestplateFlightPatch.State.PATCHED && count(bothMethod, Float.valueOf(ascent)) == 1
                 && floatStores(bothMethod, ascent) == 1
                 && count(bothMethod, Float.valueOf(descent)) == 1,
             both.state() + " " + floats(bothMethod));

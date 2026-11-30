@@ -51,11 +51,11 @@ import com.jointspaceforce.patchee.asm.ChestplateFlightTransformer;
  *
  * <ul>
  * <li>the stock shape is patched: the jump clamp becomes
- * {@code +0.4} and the descent is injected as {@code -0.4} right after the stock
+ * {@code +0.2875} and the descent is injected as {@code -0.2875} right after the stock
  * sneak store, the shift+space branch writes 0.0, the ground guard is at the top,
  * and the no-input {@code -0.025f} sink is untouched;</li>
  * <li>rising and sinking are the same size, exactly, read back from the patched
- * bytes, and that size is twice the Advanced Nano's stock 0.2
+ * bytes, and that size is the midpoint of the Advanced Nano's stock 0.2 and creative's 0.375
  * ({@link FlightTiers#ADVANCED_NANO_HOVER_ASCENT}); the stock {@code 0.1f} is
  * gone but the stock {@code -0.1f} survives on purpose, with the descent injected
  * as a second store after it;</li>
@@ -83,7 +83,7 @@ class ChestplateFlightPatchTest {
     private static final int GUARD_INSTRUCTIONS = 8;
     private static final int HOLD_INSTRUCTIONS = 6;
 
-    /** The injected descent store: {@code LDC -0.4f; FSTORE local}. */
+    /** The injected descent store: {@code LDC -0.2875f; FSTORE local}. */
     private static final int DESCENT_INSTRUCTIONS = 2;
 
     /** The guard's eight nodes are seven opcodes plus the proceed label they jump to. */
@@ -144,8 +144,8 @@ class ChestplateFlightPatchTest {
         assertEquals(0, Float.compare(ascent, -descent), "same magnitude, exact: " + ascent + " / " + descent);
         assertTrue(ascent > 0.0f && descent < 0.0f, "jump goes up, sneak goes down");
         // Bare literals, not the constant: a wrong base or a wrong drag fails here.
-        assertEquals(0.4f, ascent, "the written rise: " + clamps);
-        assertEquals(-0.4f, descent, "the written sink: " + clamps);
+        assertEquals(0.2875f, ascent, "the written rise: " + clamps);
+        assertEquals(-0.2875f, descent, "the written sink: " + clamps);
     }
 
     @Test
@@ -161,7 +161,7 @@ class ChestplateFlightPatchTest {
             count(method, Float.valueOf(-0.1f)),
             "the stock sink literal was consumed: " + floatConstants(method));
         assertEquals(-0.1f, stockSneakStoredValue(method), "the stock store itself must stay intact");
-        assertEquals(-0.4f, injectedDescentValue(method), "the descent store must follow it");
+        assertEquals(-0.2875f, injectedDescentValue(method), "the descent store must follow it");
     }
 
     @Test
@@ -287,7 +287,7 @@ class ChestplateFlightPatchTest {
         MethodNode method = method(result.bytes());
         List<Float> clamps = floatConstants(method);
         float ascent = ChestplateFlight.hoverAscentTarget();
-        assertEquals(0.4f, ascent, "the Quantum rung");
+        assertEquals(0.2875f, ascent, "the Quantum rung");
         assertEquals(1, count(method, Float.valueOf(ascent)), "the lift did not fire: " + clamps);
         assertEquals(1, count(method, Float.valueOf(-ascent)), "the sink did not fire: " + clamps);
         assertEquals(
@@ -307,7 +307,7 @@ class ChestplateFlightPatchTest {
             .bytes();
         MethodNode method = method(patched);
         assertEquals(1, count(method, Float.valueOf(-0.025f)), "Hodgepodge's -0.025f target is gone");
-        assertEquals(1, count(method, Float.valueOf(0.4f)), "the lift is missing");
+        assertEquals(1, count(method, Float.valueOf(ChestplateFlight.hoverAscentTarget())), "the lift is missing");
         assertEquals(1, count(method, Float.valueOf(0.0f)), "the hold target is missing");
     }
 
@@ -329,7 +329,7 @@ class ChestplateFlightPatchTest {
         assertEquals(0, count(method, Float.valueOf(0.1f)), clamps.toString());
         assertEquals(1, count(method, Float.valueOf(-0.1f)), "the stock sink literal must survive: " + clamps);
         assertEquals(
-            -0.4f,
+            -0.2875f,
             injectedDescentValue(method),
             "the injected descent store must sit after the stock one: " + clamps);
         assertFalse(floatConstants(method).contains(Float.valueOf(0.0f)), "the hold branch leaked in");
@@ -616,7 +616,7 @@ class ChestplateFlightPatchTest {
     }
 
     @Test
-    void theHoverSpeedsAreTwiceTheAdvancedNano() {
+    void theHoverSpeedsAndTheQuantumMidpoint() {
         assertEquals(0.4f * 0.5f * 2.0f, ChestplateFlight.HORIZONTAL_FORWARD);
         assertEquals(0.4f, ChestplateFlight.HORIZONTAL_FORWARD, "the forward argument at load 1");
         assertEquals(0.02f, ChestplateFlight.HORIZONTAL_FRICTION);
@@ -627,13 +627,13 @@ class ChestplateFlightPatchTest {
             ChestplateFlight.HOVER_HORIZONTAL_SPEED);
         // Horizontal only: the sideways speed is not on the ladder and did not move.
         assertEquals(0.08888892f, ChestplateFlight.HOVER_HORIZONTAL_SPEED, "the derived steady-state speed");
-        // Vertical: the Quantum rung, twice the Advanced Nano's stock 0.2.
-        assertEquals(0.4f, ChestplateFlight.hoverAscentTarget(), "the Quantum hover climb");
-        assertEquals(-0.4f, ChestplateFlight.hoverDescentTarget(), "the Quantum hover sink");
+        // Vertical: the Quantum rung, the midpoint of the Advanced Nano's 0.2 and creative's 0.375.
+        assertEquals(0.2875f, ChestplateFlight.hoverAscentTarget(), "the Quantum hover climb");
+        assertEquals(-0.2875f, ChestplateFlight.hoverDescentTarget(), "the Quantum hover sink");
         assertEquals(
-            0.4f,
-            2.0f * FlightTiers.ADVANCED_NANO_HOVER_ASCENT,
-            "the Quantum rung must be twice the Advanced Nano rung");
+            0.2875f,
+            (FlightTiers.ADVANCED_NANO_HOVER_ASCENT + FlightTiers.CREATIVE_FLIGHT_CLIMB) / 2.0f,
+            "the Quantum rung must be the midpoint of the Advanced Nano and creative");
         assertEquals(
             0,
             Float.compare(ChestplateFlight.hoverAscentTarget(), -ChestplateFlight.hoverDescentTarget()),
@@ -722,18 +722,32 @@ class ChestplateFlightPatchTest {
         MethodNode before = method(real);
         MethodNode after = method(result.bytes());
         // The real IC2 method also carries its own 0.4f sideways-forward argument,
-        // so the ascent is pinned by "stored exactly once" (the clamp) rather than
-        // by a bare count; the descent has no such twin.
-        assertEquals(1, floatStores(after, 0.4f), "real bytes: the ascent literal is not stored exactly once");
+        // (It no longer collides with the ascent: the ascent is 0.2875f.)
+        // so 0.4f now appears only as that sideways argument; the ascent and the
+        // descent are each pinned by "stored exactly once" on their own constant.
         assertEquals(
-            2,
+            1,
+            floatStores(after, ChestplateFlight.hoverAscentTarget()),
+            "real bytes: the ascent literal is not stored exactly once");
+        assertEquals(
+            1,
             count(after, Float.valueOf(0.4f)),
-            "real bytes: 0.4f must be only the ascent clamp and IC2's own horizontal 0.4f: " + floatConstants(after));
-        assertEquals(1, count(after, Float.valueOf(-0.4f)), "real bytes: no single descent clamp");
-        assertEquals(1, floatStores(after, -0.4f), "real bytes: the descent literal is not stored exactly once");
+            "real bytes: 0.4f must be only IC2's own horizontal forward argument: " + floatConstants(after));
+        assertEquals(
+            1,
+            count(after, Float.valueOf(ChestplateFlight.hoverAscentTarget())),
+            "real bytes: no single ascent clamp: " + floatConstants(after));
+        assertEquals(
+            1,
+            count(after, Float.valueOf(ChestplateFlight.hoverDescentTarget())),
+            "real bytes: no single descent clamp: " + floatConstants(after));
+        assertEquals(
+            1,
+            floatStores(after, ChestplateFlight.hoverDescentTarget()),
+            "real bytes: the descent literal is not stored exactly once");
         assertEquals(0, count(after, Float.valueOf(0.1f)), "real bytes: the stock climb is still there");
         assertEquals(1, count(after, Float.valueOf(-0.1f)), "real bytes: the stock sink literal must survive");
-        assertEquals(-0.4f, injectedDescentValue(after), "real bytes: the injected descent store is missing");
+        assertEquals(-0.2875f, injectedDescentValue(after), "real bytes: the injected descent store is missing");
         assertEquals(
             0,
             Float.compare(jumpClampStoredValue(after), -injectedDescentValue(after)),

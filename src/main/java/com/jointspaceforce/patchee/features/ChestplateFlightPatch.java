@@ -45,7 +45,8 @@ import org.objectweb.asm.tree.VarInsnNode;
  * <p>
  * The fix rewrites <b>the jump clamp only</b>: that {@code 0.1f} becomes
  * {@code +}{@value FlightTiers#QUANTUM_HOVER_ASCENT}, the Quantum rung of the
- * flight ladder — exactly twice the Advanced Nano's stock 0.2 (offsets 306-318
+ * flight ladder — the midpoint between the Advanced Nano's stock 0.2 and
+ * creative flight's 0.375 (offsets 306-318
  * are the
  * {@code func_70060_a(0.0f, 0.4f, 0.02f)} call, left untouched; the sideways
  * speed is a separate axis and is not part of the ladder). The descent is
@@ -58,12 +59,12 @@ import org.objectweb.asm.tree.VarInsnNode;
  * <pre>
  * if (isSneakKeyDown(player)) {
  *     v = -0.1f; // stock, untouched
- *     v = -0.4f; // &lt;- inserted: LDC + FSTORE, same local
+ *     v = -0.2875f; // &lt;- inserted: LDC + FSTORE, same local
  * }
  * </pre>
  *
  * The two writes are one decision: the climb is never raised without the sink
- * matching it, and both are the Quantum rung, twice the Advanced Nano's 0.2. The
+ * matching it, and both are the Quantum rung, the midpoint of 0.2 and 0.375. The
  * no-input {@code -0.025f} literal is never touched either, so hovering still
  * hovers, and the {@code 0.6d} ceiling is left in place (the patch does not write
  * it any more; the shape check still requires exactly one).
@@ -74,7 +75,7 @@ import org.objectweb.asm.tree.VarInsnNode;
  * <pre>
  * INVOKEVIRTUAL ic2/core/util/Keyboard.isJumpKeyDown (LEntityPlayer;)Z
  * IFEQ ...
- * LDC &lt;float&gt;        // 0.1f stock, or +0.4 once this patch has run
+ * LDC &lt;float&gt;        // 0.1f stock, or +0.2875 once this patch has run
  * FSTORE &lt;local&gt;     // the local both writes / the sneak store use
  * </pre>
  *
@@ -85,8 +86,8 @@ import org.objectweb.asm.tree.VarInsnNode;
  * the injected descent store is never mistaken for a second site: the site count
  * stays one on a patched class. Presence of the edit is decided separately, by
  * {@code descentPatched}: the exact sequence {@code LDC -0.1f, FSTORE local,
- * LDC -0.4f, FSTORE local}. A class that already carries it reports
- * {@link State#ALREADY_PATCHED}; it is never injected twice.
+ * LDC -0.2875f, FSTORE local}. A class that already carries it reports
+ * {@link State#ALREADY_PATCHED}; it is never injected a second time.
  *
  * <p>
  * A missing sneak site is not a refusal: the lift is then <b>skipped</b> with a
@@ -102,7 +103,7 @@ import org.objectweb.asm.tree.VarInsnNode;
  *
  * <pre>
  * if (isJumpKeyDown(player)) {
- *     v = 0.1f; // or +0.4 with edit 1
+ *     v = 0.1f; // or +0.2875 with edit 1
  *     if (isSneakKeyDown(player)) {
  *         v = 0.0f; // &lt;- inserted, checked last
  *     }
@@ -216,7 +217,10 @@ public final class ChestplateFlightPatch {
     /** IC2's stock hover+jump clamp. */
     public static final float HOVER_JUMP_CLAMP = ChestplateFlight.IC2_HOVER_JUMP_CLAMP;
 
-    /** The value this patch writes at the jump site: the Quantum rung, twice the Advanced Nano's 0.2. */
+    /**
+     * The value this patch writes at the jump site: the Quantum rung, the midpoint
+     * of the Advanced Nano's 0.2 and creative's 0.375.
+     */
     public static final float HOVER_JUMP_LIFTED = ChestplateFlight.hoverAscentTarget();
 
     /** IC2's stock hover+sneak clamp. */
@@ -619,13 +623,13 @@ public final class ChestplateFlightPatch {
 
     /**
      * True when the descent edit is already in these bytes: the exact sequence
-     * {@code LDC float -0.1f, FSTORE local, LDC float -0.4f, FSTORE local},
+     * {@code LDC float -0.1f, FSTORE local, LDC float -0.2875f, FSTORE local},
      * with labels and line numbers allowed in between.
      *
      * <p>
      * This is what makes a second pass idempotent: the stock literal stays, so the
      * site is still found, and this check is what stops the store being injected
-     * twice.
+     * a second time.
      */
     static boolean descentPatched(MethodNode method, int local) {
         for (AbstractInsnNode insn : method.instructions.toArray()) {
@@ -660,7 +664,7 @@ public final class ChestplateFlightPatch {
      *
      * <pre>
      * v = -0.1f; // stock, left alone
-     * v = -0.4f; // &lt;- LDC + FSTORE, same local
+     * v = -0.2875f; // &lt;- LDC + FSTORE, same local
      * </pre>
      *
      * No label, no jump, no frame: the store is a plain overwrite in a straight
@@ -842,7 +846,7 @@ public final class ChestplateFlightPatch {
      * jump-taken block:
      *
      * <pre>
-     * v = 0.1f; // or +0.4 with edit 1
+     * v = 0.1f; // or +0.2875 with edit 1
      * if (isSneakKeyDown(player)) v = 0.0f;
      * </pre>
      *

@@ -18,10 +18,11 @@ import com.jointspaceforce.patchee.core.Step;
  * the climb literal to {@link FlightTiers#QUANTUM_HOVER_ASCENT} and injects a
  * second store just after the stock sneak store so the sink matches it, leaving
  * the stock literal itself in place. Rising and sinking then match each other at
- * {@value FlightTiers#QUANTUM_HOVER_ASCENT}: 0.4 up and 0.4 down, exactly twice
- * the GraviSuite Advanced Nano's stock
- * {@value GraviSuiteFlightPatch#HOVER_JUMP_CLAMP}, so the ladder ascends and the
- * Quantum sits above the Advanced Nano.
+ * {@value FlightTiers#QUANTUM_HOVER_ASCENT}: 0.2875 up and 0.2875 down, the
+ * midpoint between the GraviSuite Advanced Nano's stock
+ * {@value GraviSuiteFlightPatch#HOVER_JUMP_CLAMP} and vanilla creative flight's
+ * {@value FlightTiers#CREATIVE_FLIGHT_CLIMB}, so the ladder ascends and the
+ * Quantum sits between the two.
  * {@link com.jointspaceforce.patchee.asm.ChestplateFlightTransformer} does it while
  * the class loads; this feature owns the config switch
  * ({@code enableChestplateHoverLift}) and the boot line.
@@ -64,8 +65,10 @@ public final class ChestplateHoverLiftFeature implements Feature {
     public String description() {
         return "Feature: the IC2 Quantum Chestplate's hover mode rises and sinks at "
             + ChestplateFlight.hoverAscentTarget()
-            + " blocks a tick, twice the GraviSuite Advanced Nano's stock "
+            + " blocks a tick (5.75 blocks a second), halfway between the GraviSuite Advanced Nano's stock "
             + GraviSuiteFlightPatch.HOVER_JUMP_CLAMP
+            + " and creative flight's "
+            + FlightTiers.CREATIVE_FLIGHT_CLIMB
             + ". true = while hovering, holding jump rises and holding sneak sinks at that speed; IC2's own "
             + "hover was "
             + ChestplateFlight.IC2_HOVER_JUMP_CLAMP
@@ -134,8 +137,9 @@ public final class ChestplateHoverLiftFeature implements Feature {
             }
             ctx.log()
                 .info(
-                    "[ChestplateHoverLift] armed — in hover mode, jump rises and sneak sinks at {} per tick, twice "
-                        + "the Advanced Nano's stock {}, so the Quantum sits above it on the ladder (IC2's stock "
+                    "[ChestplateHoverLift] armed — in hover mode, jump rises and sneak sinks at {} per tick (5.75 blocks "
+                        + "a second), halfway between the Advanced Nano's stock {} and creative flight's 0.375, so the "
+                        + "Quantum sits between them on the ladder (IC2's stock "
                         + "was {} up, {} down with sneak); applied on both sides (the server's key copy is one tick "
                         + "late)",
                     ChestplateFlight.hoverAscentTarget(),

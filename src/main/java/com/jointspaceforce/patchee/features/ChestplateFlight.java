@@ -24,9 +24,10 @@ package com.jointspaceforce.patchee.features;
  * <li><b>Hover climb and sink now sit on the flight ladder.</b> Stock IC2
  * climbs at {@value #IC2_HOVER_JUMP_CLAMP} with jump held and sinks at
  * {@value #IC2_SNEAK_CLAMP} with sneak held. This patch writes both at
- * {@value FlightTiers#QUANTUM_HOVER_ASCENT} a tick: 0.4 up, 0.4 down. That is
- * exactly twice the Advanced Nano's stock 0.2, so the two chestplates form one
- * ascending ladder — Quantum above Advanced Nano (see {@link FlightTiers}). Up
+ * {@value FlightTiers#QUANTUM_HOVER_ASCENT} a tick: 0.2875 up, 0.2875 down. That
+ * is the midpoint between the Advanced Nano's stock 0.2 and creative flight's
+ * 0.375 — 5.75 blocks a second between the pair's 4 and 7.5 — so the two
+ * chestplates form one ascending ladder (see {@link FlightTiers}). Up
  * and down stay equal in magnitude. <b>No-input hover is left at stock {@value
  * #HOVER_DEFAULT_TARGET}</b>, so hovering without a key still hovers. The
  * sideways speed is not touched: IC2 keeps its own {@value
@@ -102,8 +103,8 @@ public final class ChestplateFlight {
      * <p>
      * Horizontal only. This is the sideways speed IC2's hover flight gives the
      * player, not the vertical target. The vertical target this patch writes is
-     * {@link FlightTiers#QUANTUM_HOVER_ASCENT} (0.4), twice the Advanced Nano's
-     * stock 0.2; it happens to be a different number on purpose, because the
+     * {@link FlightTiers#QUANTUM_HOVER_ASCENT} (0.2875), the midpoint of the
+     * Advanced Nano's 0.2 and creative's 0.375; it happens to be a different number on purpose, because the
      * ladder is vertical and the sideways axis is untouched.
      */
     public static final float HOVER_HORIZONTAL_SPEED = HORIZONTAL_FRICTION * HORIZONTAL_FORWARD / (1.0f - AIR_DRAG);
@@ -137,8 +138,8 @@ public final class ChestplateFlight {
 
     /**
      * The clamp hover mode applies while the jump key is held: the Quantum rung
-     * of the flight ladder, {@link FlightTiers#QUANTUM_HOVER_ASCENT} (0.4), twice
-     * the Advanced Nano's 0.2. Pure.
+     * of the flight ladder, {@link FlightTiers#QUANTUM_HOVER_ASCENT} (0.2875),
+     * halfway between the Advanced Nano's 0.2 and creative flight's 0.375. Pure.
      */
     public static float hoverAscentTarget() {
         return FlightTiers.QUANTUM_HOVER_ASCENT;
@@ -158,9 +159,9 @@ public final class ChestplateFlight {
      * <pre>
      * sneak  jump   verticalFix   target
      *  no     no      either      -0.025  (IC2's default sink; Hodgepodge's optional fix makes it 0.0)
-     *  yes    no       on         -0.4    (hoverDescentTarget: Quantum sink)
+     *  yes    no       on         -0.2875 (hoverDescentTarget: Quantum sink)
      *  yes    no       off        -0.1    (IC2's stock sneak sink)
-     *  no     yes      on         +0.4    (hoverAscentTarget: Quantum climb, twice the Advanced Nano's 0.2)
+     *  no     yes      on         +0.2875 (hoverAscentTarget: Quantum climb, the midpoint of 0.2 and 0.375)
      *  no     yes      off        0.1     (IC2's stock hover climb)
      *  yes    yes      either     0.0     (hold: target 0.0, an in-progress climb damps to it)
      * </pre>
@@ -172,7 +173,7 @@ public final class ChestplateFlight {
      *
      * @param sneak       sneak key held
      * @param jump        jump key held
-     * @param verticalFix true when this patch's ladder speeds (Quantum 0.4 both
+     * @param verticalFix true when this patch's ladder speeds (Quantum 0.2875 both
      *                    ways) are in the class; false for stock IC2's 0.1 / -0.1 pair
      */
     public static float hoverVerticalTarget(boolean sneak, boolean jump, boolean verticalFix) {
