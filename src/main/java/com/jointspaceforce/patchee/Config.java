@@ -66,9 +66,12 @@ public class Config {
         + "(a helmet alone), 4 = a full set. Values outside 0..4 are clamped. "
         + "Chisel's Transparent Technical Block is never glass, so it never cuts whatever this is set to.";
 
-    private static final String LIGHT_OVERLAY_NORMAL_COMMENT = "LightOverlay: the light level at which NEI's F7 overlay draws an X, in every dimension "
-        + "(the Nether included; it has no separate value). 0 = only pitch-dark blocks get an X (the default). "
-        + "7 = NEI's own default. Client-side only: it changes anything only on a client that has Patchee installed.";
+    private static final String LIGHT_OVERLAY_NORMAL_COMMENT = "LightOverlay: the light level at which NEI's F7 overlay marks a block, in every dimension "
+        + "(the Nether included; it has no separate value). 0 = only blocks with block light 0 are marked (the default). "
+        + "7 = NEI's own default. Only block light is gated: a torch stops a mark, and a block under open sky is still marked. "
+        + "NEI has four overlay styles (X, CONNECTED, SQUARE, PUFFERFISH); yellow and red marks are on X, CONNECTED and SQUARE, white and pink on PUFFERFISH. "
+        + "The level is raised by one before it is written, so at 0, with the X, CONNECTED or SQUARE style, a marked block under open sky is yellow and one with no sky light - a cave or the Nether - stays red; PUFFERFISH uses its own white and pink pair for the same split. "
+        + "Client-side only. Tested on NEI 2.8.176-GTNH; a different NEI shape is left exactly as it ships.";
 
     public static boolean enabled = true;
     public static String[] extraDollyClasses = new String[0];

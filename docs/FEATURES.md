@@ -28,7 +28,7 @@ Patchee rewrites VeinMiner's settings at every server start, so only sand (both 
 
 ## NEI F7 overlay
 
-Client-side only. On a client that has Patchee, NEI's F7 overlay marks only pitch-dark blocks instead of NEI's fixed light levels. Without the jar, F7 marks more blocks than can really spawn. Switch: `enableLightOverlayTweak`.
+Client-side only. NEI 2.8.176 has four overlay styles: X, CONNECTED, SQUARE and PUFFERFISH. Patchee sets only the light level the overlay marks at. That level gates block light, not sky light: a block is marked only when its block light is 0 (at the default). A torch or any other block light stops a mark. A block under open sky has block light 0, so it is still marked. The colours are NEI's own: yellow and red on X, CONNECTED and SQUARE; white and pink on PUFFERFISH. Both comparisons move with the number: the block-light gate that decides whether a block is marked, and the sky-light threshold at which the X, CONNECTED and SQUARE styles draw a marked block in yellow rather than red. The level is raised by one before it is written, so at 0, with the X, CONNECTED or SQUARE style, a marked block under open sky is yellow and one with no sky light — a cave or the Nether — stays red; PUFFERFISH uses its own white and pink pair for the same split. Tested on NEI 2.8.176-GTNH; a different NEI shape is left exactly as it ships. If this NEI does not define that class, the transformer never sees it and nothing is patched; the step logs one not-present line instead of the armed line. Without the jar, F7 marks more blocks than can really spawn. Switch: `enableLightOverlayTweak`.
 
 ## Twilight Forest
 

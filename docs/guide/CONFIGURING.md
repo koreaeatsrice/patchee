@@ -74,7 +74,7 @@ GregTech values back, restore the `.bak` next to the file and restart.
 | `veinConfig.radius` | `20` | How far from the first block VeinMiner searches. |
 | `veinConfig.blocks` | sand, red sand, clay, gravel | The blocks that may be vein-mined, `mod:block` or `mod:block/metadata`. |
 | `veinConfig.extraTools` | empty | Extra items accepted as shovels for vein mining. |
-| `lightOverlay.maxLightNormal` | `0` | The light level at which NEI's F7 overlay draws an X. `0` = pitch dark only, `7` = NEI's own default. Client-side only. |
+| `lightOverlay.maxLightNormal` | `0` | The light level the F7 overlay marks at. `0` = only blocks with block light 0, `7` = NEI's own default. Only block light is gated: a torch stops a mark, a block under open sky is still marked. It is raised by one before it is written, so at 0, with the X, CONNECTED or SQUARE style, a marked block under open sky is yellow and one with no sky light — a cave or the Nether — stays red; PUFFERFISH uses its own white and pink pair for the same split. The style (X, CONNECTED, SQUARE or PUFFERFISH) is NEI's own option, so all four mark at that level. Client-side only. Tested on NEI 2.8.176-GTNH; a different NEI shape is left exactly as it ships. |
 | `glassBreak.minArmourPieces` | `1` | Filled armour slots that count as protected when mining real glass. `0`..`4`; values outside are clamped. |
 
 ## Pollution settings and the client

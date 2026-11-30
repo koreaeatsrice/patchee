@@ -15,23 +15,39 @@ import com.jointspaceforce.patchee.features.LightOverlayThreshold;
  * <p>
  * What it does is exactly what a hand patch of {@code NotEnoughItems-*.jar}
  * does: the two hardcoded comparison constants inside
- * {@code codechicken.nei.WorldOverlayRenderer.getSpawnMode} are rewritten to the
- * configured light level + 1. Nothing is injected into the method and no method
- * is added, so the class's stack map frames stay valid and NEI's own code keeps
- * running unchanged — see {@link LightOverlayPatch} for the byte-level detail.
+ * {@code codechicken.nei.moboverlay.MobOverlayScan$Column.getSpawnMode(int)} are
+ * rewritten to the configured light level + 1. Nothing is injected into the
+ * method and no method is added, so the class's stack map frames stay valid and
+ * NEI's own code keeps running unchanged — see {@link LightOverlayPatch} for the
+ * byte-level detail.
  *
  * <p>
- * Every failure mode is soft and loud: a class that is not NEI is skipped
- * immediately, a NEI whose shape is not recognised is reported at ERROR and
- * handed back untouched, and any unexpected {@link Throwable} returns the
- * original bytes. This runs inside the class loader, where throwing would take
- * the game down, so it never throws.
+ * A failure that reaches the transformer is reported at ERROR and the class is
+ * left as NEI ships it; an NEI that never defines this class is simply
+ * never patched, and logs no line of its own. Any unexpected
+ * {@link Throwable} returns the original bytes too. This runs inside the class
+ * loader, where throwing would take the game down, so it never throws.
  */
 public class LightOverlayTransformer implements IClassTransformer {
 
-    private static final String TARGET_CLASS = "codechicken.nei.WorldOverlayRenderer";
+    private static final String TARGET_CLASS = LightOverlayPatch.TARGET_CLASS;
 
     private static final Logger LOG = LogManager.getLogger("patchee");
+
+    private final LightOverlaySettings settingsOverride;
+
+    /** Reads the values from the game directory's config file on each class load. */
+    public LightOverlayTransformer() {
+        this(null);
+    }
+
+    /**
+     * Builds a transformer over the given settings instead of reading the working directory; the no-arg constructor is
+     * what Forge uses.
+     */
+    public LightOverlayTransformer(LightOverlaySettings settings) {
+        this.settingsOverride = settings;
+    }
 
     @Override
     public byte[] transform(String name, String transformedName, byte[] basicClass) {
@@ -58,7 +74,7 @@ public class LightOverlayTransformer implements IClassTransformer {
     }
 
     private byte[] patch(byte[] original) {
-        LightOverlaySettings settings = LightOverlaySettings.read();
+        LightOverlaySettings settings = settingsOverride != null ? settingsOverride : LightOverlaySettings.read();
         String source = settings.fromFile() ? settings.path()
             : "the built-in defaults (" + settings.path() + " not read)";
         if (!settings.enabled()) {
@@ -77,7 +93,7 @@ public class LightOverlayTransformer implements IClassTransformer {
         switch (result.state()) {
             case PATCHED:
                 LOG.info(
-                    "[LightOverlay] patched {} — F7 X at light level {} ({} comparison sites, {} bytes changed; values from {})",
+                    "[LightOverlay] patched {} — F7 overlay threshold at light level {} ({} comparison sites, {} bytes changed; values from {})",
                     TARGET_CLASS,
                     LightOverlayThreshold.clampMaxLight(settings.maxLight()),
                     LightOverlayPatch.SITE_COUNT,
@@ -93,7 +109,8 @@ public class LightOverlayTransformer implements IClassTransformer {
             default:
                 LOG.error(
                     "[LightOverlay] {} does not have the NEI shape this patch knows — NEI left exactly as it ships. "
-                        + "Expected exactly one of each comparison pattern; the file is most likely a different NEI version.",
+                        + "Expected exactly one of each comparison pattern, both inside getSpawnMode(int); "
+                        + "the file is most likely a different NEI version.",
                     TARGET_CLASS);
                 return original;
         }

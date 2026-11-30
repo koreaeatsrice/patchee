@@ -60,6 +60,8 @@ A PASS means the patched decision produced the expected result on a real object,
 unchanged. It does **not** mean:
 
 - that a transformer matched; the transformer's site-count line is the proof of that;
+- that the light-overlay patch ran; it is not a self-test check, and is proven by the transformer's site-count line
+  and the gated real-jar test `LightOverlayRealJarTest` against the NEI jar;
 - that a client will see anything; the test runs on a dedicated server and client features log their skip;
 - that a stock client can join; that is a manual check ([SIDES.md](SIDES.md)).
 

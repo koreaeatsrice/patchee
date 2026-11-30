@@ -47,7 +47,7 @@ dependencies {
     }
 
     // ---- No NEI dependency at all ----
-    // LightOverlay patches NEI's WorldOverlayRenderer from a coremod class
+    // LightOverlay patches MobOverlayScan$Column from a coremod class
     // transformer working on raw class bytes (two comparison operands), so
     // patchee never links against NEI: no compile classpath entry, no runtime
     // dependency, nothing bundled. A client without NEI simply never has the

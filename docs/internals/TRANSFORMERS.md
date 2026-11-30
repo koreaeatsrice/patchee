@@ -24,7 +24,7 @@ written by the GTNH build from `coreModClass` in `gradle.properties`.
 
 | Transformer | Target | Patch class | Sites | Change |
 |---|---|---|---|---|
-| `LightOverlayTransformer` | `codechicken.nei.WorldOverlayRenderer` | `features/LightOverlayPatch` | `SITE_COUNT = 2` (`LightOverlayPatch.java:41`) | Two comparison constants in `getSpawnMode`. No call injected; stack map frames stay valid. |
+| `LightOverlayTransformer` | `codechicken.nei.moboverlay.MobOverlayScan$Column` | `features/LightOverlayPatch` | `SITE_COUNT = 2` (`LightOverlayPatch.java:52`) | Two comparison constants in `getSpawnMode(int)` (tested on NEI 2.8.176-GTNH; a different NEI shape is left exactly as it ships). No call injected; stack map frames stay valid. |
 | `TeamChunkCapTransformer` | `serverutils.data.ServerUtilitiesTeamData` | `features/TeamChunkCapPatch` | `SITES_PER_METHOD * 2` (`TeamChunkCapPatch.java:107`) | Return sites in `getMaxClaimChunks` and `getMaxChunkloaderChunks`; injects `ALOAD_0 / SWAP / INVOKESTATIC` per site. The JVM has no `min` instruction, so the clamp has to be a call; this patch injects one at each return site, where the handshake patch injects one at a method entry. |
 | `FinalCastleBreakTransformer` | `twilightforest.block.BlockTFCastleBlock`, `twilightforest.block.BlockTFThorns` | `features/FinalCastleBreakPatch` | `1 + 2` (`FinalCastleBreakPatch.java:142-148`) | Re-points the castle's `Item.onBlockDestroyed` call and the thorn burst call sites to Patchee hooks. |
 | `ChestplateFlightTransformer` | `ic2.core.item.armor.ItemArmorQuantumSuit` | `features/ChestplateFlightPatch` | `SITE_COUNT = 1`, `SNEAK_SITE_COUNT = 1` (`ChestplateFlightPatch.java:238-244`) | Rewrites the hover jump clamp, adds a descent store after IC2's own `-0.1` store, adds the hold-altitude branch and a ground guard. |
@@ -55,7 +55,7 @@ and no packet channel. A stock client is not asked for anything and not sent any
 
 ## The contract
 
-Every transformer follows the shape in `LightOverlayTransformer.java:37-70` and
+Every transformer follows the shape in `LightOverlayTransformer.java:53-117` and
 `TeamChunkCapTransformer.java:43-71`:
 
 1. `basicClass == null` → return `null`.

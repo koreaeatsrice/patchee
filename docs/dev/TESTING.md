@@ -8,7 +8,7 @@ class transformer without risking a live server. The command set is [SETUP.md](S
 | Layer | Runs where | Proves |
 |---|---|---|
 | JUnit 5 (`src/test/java`) | `./gradlew test`; no game | The pure decisions: thresholds, team-limit maths, config parsing, byte matching on synthetic classes. |
-| Real-jar tests | `./gradlew test` with an env var | Field names and descriptors against a real mod jar. Third-party jars are skipped unless their var is set (`PATCHEE_GREGTECH_JAR`, `PATCHEE_IC2_JAR`, `PATCHEE_GRAVISUITE_JAR`); Forge's own classes are always on the classpath and their test never skips. |
+| Real-jar tests | `./gradlew test` with an env var | Field names and descriptors against a real mod jar. Third-party jars are skipped unless their var is set (`PATCHEE_GREGTECH_JAR`, `PATCHEE_IC2_JAR`, `PATCHEE_GRAVISUITE_JAR`, `PATCHEE_NEI_JAR`); Forge's own classes are always on the classpath and their test never skips. |
 | Matcher tools (`tools/matcher-check/`) | A shell, by hand | A transformer against the actual jar bytes: site count, instruction sequence, idempotence, pass-through, fail-loud. |
 | Smoke job (`ci.yml`) | GitHub Actions, real dev server | The server boots, each feature arms, the self-test passes. |
 
@@ -71,7 +71,19 @@ instanceof, and loads four `Potion` fields.
 
 The same test class also reads Patchee's own `SuperTankFeature.class` (no third-party jar needed) and asserts the matcher holds the 130 and 139 gate and no longer names `mItemCount`, `mFluid`, `NBTTagCompound` or `FluidStack`, while `SuperTankDecisionTest` pins the rule with real `ItemStack`s built on a test-only `gregtech.common.blocks.ItemMachines` stub: no NBT, `mItemCount` 0 and `mFluid` 0 mB all count, and meta 100 or another mod's item does not. A third jar check reads GT's own `MetaTileEntityIDs` enum and, when that jar is set, fails if `SUPER_TANK_LV` to `SUPER_TANK_IV` are no longer 130 to 134 or `SUPER_CHEST_LV` to `SUPER_CHEST_IV` are no longer 135 to 139, and if any other constant in that enum lands inside 130 to 139. It cannot see an addon that registers a machine in that range outside the enum, and a plain build skips it.
 
-Unset, the checks that read the GregTech jar are skipped with a JUnit assumption, so a plain build needs no third-party jar; the check that reads Patchee's own class always runs. That exemption is for
+`LightOverlayRealJarTest` reads `codechicken/nei/moboverlay/MobOverlayScan$Column.class` from a real NEI jar and
+asserts the two comparison sites, the two-operand diff and that the patched class still verifies. It runs only when
+`PATCHEE_NEI_JAR` is set. The main proof pins its own settings, so it never depends on the local `config/patchee.cfg`
+and never skips on it. It is disabled only when `PATCHEE_NEI_JAR` is unset, and a variable that is set but names no
+file fails. A separate final check reads the real file and asserts the outcome matches it, whatever it holds:
+
+```sh
+PATCHEE_NEI_JAR=/path/to/nei.jar ./gradlew test --rerun-tasks
+```
+
+Unset, all of them are skipped (a JUnit assumption, or an
+`@EnabledIfEnvironmentVariable` condition for `LightOverlayRealJarTest`), except the check that reads Patchee's own
+class, which always runs, so a plain build needs no third-party jar. That exemption is for
 **third-party** jars only, which we may not redistribute. Forge's own classes are part of the build and must never
 be skipped: use `HandshakeModListPatchTest` as the pattern when the patch depends on FML's own shape. Do not
 commit the jar.

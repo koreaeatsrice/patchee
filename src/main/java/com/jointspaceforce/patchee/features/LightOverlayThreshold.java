@@ -1,20 +1,26 @@
 package com.jointspaceforce.patchee.features;
 
 /**
- * The pure decision behind the F7 light-overlay tweak: which light level still
- * gets an X.
+ * The pure decision behind the F7 light-overlay tweak: which light level the
+ * overlay still marks.
  *
  * <p>
- * NEI draws an X where a block's light value is <b>below</b> a comparison
- * constant, and its constant is the hardcoded {@code 8} (light 0-7 get an X).
- * The owner speaks in the level the X should appear <b>at</b>, so this class
- * exposes the owner's number {@code N} and converts it with {@code N + 1}:
- * N = 0 &rArr; 1 (X only in pitch dark), N = 7 &rArr; 8 (NEI's own default).
+ * NEI marks a block where its block light is <b>below</b> a comparison
+ * constant, and its constant is the hardcoded {@code 8} (block light 0-7 are
+ * marked). Block light is the only gate: a torch or any other block light stops
+ * a mark, and a block under open sky (block light 0) is still marked. The same
+ * constant also sets the sky-light level at which the X, CONNECTED and SQUARE
+ * styles draw a marked block in yellow rather than red: at or above it the block
+ * is yellow, below it the block is red (PUFFERFISH uses its own white and pink
+ * pair for the same split). The owner speaks in the level the overlay should mark <b>at</b>, so this
+ * class exposes the owner's number {@code N} and converts it with {@code N + 1}:
+ * N = 0 &rArr; 1 (only blocks with block light 0), N = 7 &rArr; 8 (NEI's own
+ * default).
  *
  * <p>
  * Values are clamped to the light range Minecraft actually has (0-15), so a
- * typo in the config can never produce a constant that marks nothing at all or
- * marks every block.
+ * typo in the config keeps the constant inside 1-16: 1 marks only blocks with
+ * block light 0, 16 marks every block.
  *
  * <p>
  * This class has no Minecraft or Patchee dependencies on purpose, so the
@@ -47,7 +53,7 @@ public final class LightOverlayThreshold {
     /**
      * The comparison constant NEI should use for the owner's light level {@code N}.
      *
-     * @param maxLight the highest light level that should still get an X
+     * @param maxLight the highest light level the overlay should still mark
      * @return {@code N + 1}, clamped to the light range
      */
     public static int constantFor(int maxLight) {

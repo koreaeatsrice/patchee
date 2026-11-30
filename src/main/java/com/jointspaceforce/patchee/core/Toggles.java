@@ -35,9 +35,11 @@ public interface Toggles {
     String[] veinExtraTools();
 
     /**
-     * LightOverlay: the owner's max light level (X at light &le; this), in every
-     * dimension. NEI draws an X below its comparison constant, so the constant
-     * is this value + 1.
+     * LightOverlay: the owner's max light level (marked at light &le; this), in
+     * every dimension. NEI marks a block below its comparison constant, so the
+     * constant is this value + 1. The same constant is also the sky-light level
+     * at which the X, CONNECTED and SQUARE styles draw a marked block in yellow
+     * rather than red (PUFFERFISH uses its own white and pink pair).
      */
     int lightOverlayMaxNormal();
 

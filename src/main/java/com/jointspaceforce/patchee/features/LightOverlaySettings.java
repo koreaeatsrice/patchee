@@ -108,7 +108,7 @@ public final class LightOverlaySettings {
         return enabled;
     }
 
-    /** The owner's light level: an X is drawn at light levels up to and including this. */
+    /** The owner's light level: the overlay marks light levels up to and including this. */
     public int maxLight() {
         return maxLight;
     }
