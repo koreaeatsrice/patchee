@@ -48,6 +48,7 @@ The checks are grouped by feature area and call one after another in `runChecks`
 | FinalCastleBreak | Checks the registered block set and the break floor. |
 | Enriched fertilizer | Checks the recipe is registered exactly once. |
 | Fish Trap | Checks the move hotkeys are registered. |
+| gtppfishtrap | GT++ fish trap: checks the shift-click hook is in the loaded class, the trap inventory is 15 slots, and the trap slot type refuses input. Skipped without GT++ or when the switch is off; it still runs without InventoryBogoSorter and only notes that the sorter is missing. |
 | GlassBreak | Checks the armour threshold from both sides of the boundary. |
 
 A check may run `SKIP` on the dev runtime because a mod is absent (Blood Arsenal, Gendustry, MagicBees). That is the

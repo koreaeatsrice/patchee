@@ -21,6 +21,7 @@ import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.init.Items;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.Slot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
@@ -39,9 +40,11 @@ import com.jointspaceforce.patchee.features.EnrichedFertilizerRecipeFeature;
 import com.jointspaceforce.patchee.features.FinalCastleBreak;
 import com.jointspaceforce.patchee.features.FinalCastleBreakFeature;
 import com.jointspaceforce.patchee.features.FishTrapMovesFeature;
+import com.jointspaceforce.patchee.features.FishTrapShiftClick;
 import com.jointspaceforce.patchee.features.GlassBreak;
 import com.jointspaceforce.patchee.features.GlassBreakFeature;
 import com.jointspaceforce.patchee.features.GreenscreenHammerFeature;
+import com.jointspaceforce.patchee.features.GtppFishTrapFeature;
 import com.jointspaceforce.patchee.features.SuperTankDecision;
 import com.jointspaceforce.patchee.features.TeamChunkCapFeature;
 import com.jointspaceforce.patchee.features.VeinConfigFeature;
@@ -143,6 +146,7 @@ public final class SelfTest {
         checkFinalCastleBreak(toggles);
         checkEnrichedFertilizerRecipe(toggles);
         checkFishTrapMoves(toggles);
+        checkGtppFishTrap(toggles);
         checkGlassBreak(toggles);
 
         Patchee.LOG.info("[SelfTest] result: {} passed, {} failed", passed, failed);
@@ -1056,6 +1060,73 @@ public final class SelfTest {
         } catch (Exception | LinkageError failure) {
             Patchee.LOG.error("[SelfTest] FAIL fishtrapmoves check crashed", failure);
             failed++;
+        }
+    }
+
+    /**
+     * The GT++ fish-trap check. Builds nothing world-bound: GT++'s container
+     * constructor calls openInventory() and needs a live world, so the check
+     * proves the patch from the loaded class ({@link FishTrapShiftClick#applied()},
+     * {@link FishTrapShiftClick#declaresHook(Class)}) plus the trap inventory
+     * size and the slot type. The sorter is only noted: with GT++ but no
+     * InventoryBogoSorter the shift-click half still works, so a missing sorter
+     * is one log line, never a SKIP. A missing GT++ stays a SKIP; reflection
+     * only, because neither mod is a compile dependency.
+     */
+    private void checkGtppFishTrap(Toggles toggles) {
+        if (!toggles.featureEnabled(GtppFishTrapFeature.ID)) {
+            Patchee.LOG.info("[SelfTest] SKIP gtppfishtrap - feature disabled in config");
+            return;
+        }
+        Class<?> containerClass;
+        try {
+            containerClass = Class.forName("gtPlusPlus.core.container.ContainerFishTrap");
+        } catch (ClassNotFoundException | LinkageError absent) {
+            Patchee.LOG.info("[SelfTest] SKIP gtppfishtrap - GT++ is not installed");
+            return;
+        }
+        try {
+            Class.forName("com.cleanroommc.bogosorter.BogoSortAPI");
+        } catch (ClassNotFoundException | LinkageError absent) {
+            Patchee.LOG
+                .info("[SelfTest] gtppfishtrap - InventoryBogoSorter is not installed, sorter hotkeys not checked");
+        }
+        try {
+            Class<?> inventoryClass = Class.forName("gtPlusPlus.core.inventories.InventoryFishTrap");
+            Class<?> slotClass = Class.forName("gtPlusPlus.core.slots.SlotNoInput");
+            check(
+                "gtppfishtrap: shift-click hook installed, trap inventory is 15 slots and its slot type refuses input",
+                gtppFishTrapHealthy(containerClass, inventoryClass, slotClass));
+        } catch (Exception | LinkageError failure) {
+            Patchee.LOG.error("[SelfTest] FAIL gtppfishtrap check crashed", failure);
+            failed++;
+        }
+    }
+
+    /**
+     * The GT++ fish-trap self-check. Builds nothing world-bound: GT++'s container
+     * constructor calls openInventory() and needs a live world, so this checks the
+     * trap inventory size and the slot type instead. Package-private so a test can
+     * prove both outcomes without a server.
+     */
+    static boolean gtppFishTrapHealthy(Class<?> containerClass, Class<?> inventoryClass, Class<?> slotClass) {
+        try {
+            int size = inventoryClass.getField("INV_SIZE")
+                .getInt(null);
+            Object inventory = inventoryClass.getDeclaredConstructor()
+                .newInstance();
+            if (!(inventory instanceof IInventory)) {
+                return false;
+            }
+            Slot slot = (Slot) slotClass.getConstructor(IInventory.class, int.class, int.class, int.class)
+                .newInstance(inventory, 0, 0, 0);
+            boolean refuses = !slot.isItemValid(new ItemStack(Items.fish)) && slot.getSlotStackLimit() == 0;
+            return FishTrapShiftClick.applied() && FishTrapShiftClick.declaresHook(containerClass)
+                && size == FishTrapShiftClick.TRAP_SLOTS
+                && refuses;
+        } catch (Exception | LinkageError failure) {
+            Patchee.LOG.error("[SelfTest] FAIL gtppfishtrap check crashed", failure);
+            return false;
         }
     }
 

@@ -14,7 +14,7 @@ import cpw.mods.fml.relauncher.IFMLLoadingPlugin;
  * class loader.
  *
  * <p>
- * Six tweaks have to change another mod's class bytes while those bytes load,
+ * Seven tweaks have to change another mod's class bytes while those bytes load,
  * which is a coremod's job: the F7 light overlay rewrites NEI's comparison
  * constants on the client, TeamChunkCap clamps ServerUtilities' team chunk
  * limits on the server, FinalCastleBreak
@@ -23,10 +23,12 @@ import cpw.mods.fml.relauncher.IFMLLoadingPlugin;
  * twice the Advanced Nano's stock speed and keeps a standing player from counting
  * as flying, GraviSuiteFlight adds only the shift+space hold and the ground guard
  * to GraviSuite's Advanced Jetpack (which the Advanced Nano Chestplate inherits,
- * leaving its stock 0.2 hover clamps alone), and HandshakeModList observes FML's
+ * leaving its stock 0.2 hover clamps alone), HandshakeModList observes FML's
  * client mod-list
  * handshake step so the Super Tank fix only clears debuffs for clients that run
- * Patchee.
+ * Patchee, and GtppFishTrap replaces GT++
+ * {@code ContainerFishTrap}'s no-op {@code transferStackInSlot} with a working
+ * shift-click.
  *
  * <p>
  * {@link #injectData(Map)} also runs Patchee's one config write as early as a coremod can:
@@ -39,8 +41,8 @@ import cpw.mods.fml.relauncher.IFMLLoadingPlugin;
  * <p>
  * There is deliberately no coremod config and nothing else here: each
  * transformer ignores every class except its own target(s), so an absent NEI
- * (every server), an absent ServerUtilities, an absent Twilight Forest or an
- * absent IC2 costs one string comparison per class.
+ * (every server), an absent ServerUtilities, an absent Twilight Forest, an absent
+ * GT++ or an absent IC2 costs one string comparison per class.
  */
 @IFMLLoadingPlugin.MCVersion("1.7.10")
 @IFMLLoadingPlugin.TransformerExclusions({ "com.jointspaceforce.patchee." })
@@ -51,6 +53,7 @@ public class FMLPlugin implements IFMLLoadingPlugin {
         return new String[] { "com.jointspaceforce.patchee.asm.LightOverlayTransformer",
             "com.jointspaceforce.patchee.asm.TeamChunkCapTransformer",
             "com.jointspaceforce.patchee.asm.FinalCastleBreakTransformer",
+            "com.jointspaceforce.patchee.asm.FishTrapShiftClickTransformer",
             "com.jointspaceforce.patchee.asm.ChestplateFlightTransformer",
             "com.jointspaceforce.patchee.asm.GraviSuiteFlightTransformer",
             "com.jointspaceforce.patchee.asm.HandshakeModListTransformer" };

@@ -30,6 +30,7 @@ public final class PatcheeFeatures {
             .register(new FinalCastleBreakFeature())
             .register(new EnrichedFertilizerRecipeFeature())
             .register(new FishTrapMovesFeature())
+            .register(new GtppFishTrapFeature())
             .register(new ChestplateHoverLiftFeature())
             .register(new ChestplateHoldAltitudeFeature())
             .register(new ChestplateGroundGuardFeature());
