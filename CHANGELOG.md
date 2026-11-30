@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.1] - 2026-11-30
+
+### Bug Fixes
+- **pollution**: never touch FML Loader from the coremod phase (#18) ([`687548e`](https://github.com/koreaeatsrice/patchee/commit/687548e0b741d86dc0b65bd3cbde1203e0ee9c44))
+
+### Contributors
+
+- @koreaeatsrice
+
+**Full changelog**: https://github.com/koreaeatsrice/patchee/compare/v1.10.0...v1.10.1
+
 ## [1.10.0] - 2026-11-30
 
 ### Features
