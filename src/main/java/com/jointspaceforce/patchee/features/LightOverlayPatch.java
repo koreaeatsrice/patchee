@@ -46,6 +46,9 @@ public final class LightOverlayPatch {
     /** How many sites a healthy NEI class has. */
     public static final int SITE_COUNT = 2;
 
+    /** The NEI class this patch edits; NEI 2.8.176 moved getSpawnMode here. */
+    public static final String TARGET_CLASS = "codechicken.nei.moboverlay.MobOverlayScan$Column";
+
     /** What {@link #apply} found and did. */
     public enum State {
 

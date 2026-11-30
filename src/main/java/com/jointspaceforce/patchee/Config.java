@@ -66,9 +66,10 @@ public class Config {
         + "(a helmet alone), 4 = a full set. Values outside 0..4 are clamped. "
         + "Chisel's Transparent Technical Block is never glass, so it never cuts whatever this is set to.";
 
-    private static final String LIGHT_OVERLAY_NORMAL_COMMENT = "LightOverlay: the light level at which NEI's F7 overlay draws an X, in every dimension "
-        + "(the Nether included; it has no separate value). 0 = only pitch-dark blocks get an X (the default). "
-        + "7 = NEI's own default. Client-side only: it changes anything only on a client that has Patchee installed.";
+    private static final String LIGHT_OVERLAY_NORMAL_COMMENT = "LightOverlay: the light level at which NEI's F7 overlay marks a block, in every dimension "
+        + "(the Nether included; it has no separate value). 0 = only pitch-dark blocks are marked (the default). "
+        + "7 = NEI's own default. The overlay's look is NEI's own style: its colour grid by default, or the X if that style is picked. "
+        + "The same number also moves the sky-light boundary between NEI's two grid shades. Client-side only. Needs NEI 2.8.176 or newer.";
 
     public static boolean enabled = true;
     public static String[] extraDollyClasses = new String[0];

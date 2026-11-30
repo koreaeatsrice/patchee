@@ -22,15 +22,15 @@ import com.jointspaceforce.patchee.features.LightOverlayThreshold;
  * byte-level detail.
  *
  * <p>
- * Every failure mode is soft and loud: a class that is not NEI is skipped
- * immediately, a NEI whose shape is not recognised is reported at ERROR and
- * handed back untouched, and any unexpected {@link Throwable} returns the
- * original bytes. This runs inside the class loader, where throwing would take
- * the game down, so it never throws.
+ * A failure that reaches the transformer is reported at ERROR and the class is
+ * left as NEI ships it; an older NEI that never defines this class is simply
+ * never patched, and logs no line of its own. Any unexpected
+ * {@link Throwable} returns the original bytes too. This runs inside the class
+ * loader, where throwing would take the game down, so it never throws.
  */
 public class LightOverlayTransformer implements IClassTransformer {
 
-    private static final String TARGET_CLASS = "codechicken.nei.moboverlay.MobOverlayScan$Column";
+    private static final String TARGET_CLASS = LightOverlayPatch.TARGET_CLASS;
 
     private static final Logger LOG = LogManager.getLogger("patchee");
 

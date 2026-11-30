@@ -1,7 +1,10 @@
 package com.jointspaceforce.patchee.features;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -22,8 +25,15 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.IntInsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.util.CheckClassAdapter;
+
+import com.jointspaceforce.patchee.asm.LightOverlayTransformer;
 
 /**
  * Proves the F7 light-overlay patch against a real NEI 2.8.176-GTNH jar.
@@ -33,8 +43,10 @@ import org.objectweb.asm.util.CheckClassAdapter;
  * into {@code codechicken.nei.moboverlay.MobOverlayScan$Column}. This test reads
  * that class from the jar, checks it carries exactly the two comparison sites
  * the patch expects, applies the patch, and proves the result differs by exactly
- * two operands and still parses and loads. It also checks the old
- * {@code WorldOverlayRenderer} target no longer carries the patterns.
+ * two operands and still parses and loads. It also drives the real class
+ * transformer over the stock bytes, so the name gate and the patch are tested
+ * together, and it checks the old {@code WorldOverlayRenderer} target no longer
+ * carries the patterns.
  *
  * <p>
  * NEI is not on the test classpath, so this reads raw class bytes. Set
@@ -46,10 +58,12 @@ class LightOverlayRealJarTest {
     /** Set to a real NEI jar to run these checks; skipped otherwise. */
     private static final String REAL_JAR_ENV = "PATCHEE_NEI_JAR";
 
-    /** The nested class NEI 2.8.176-GTNH keeps its overlay logic in. */
-    private static final String TARGET = "codechicken.nei.moboverlay.MobOverlayScan$Column";
+    /** NEI's overlay method; its descriptor is {@code (I)B} in 2.8.176-GTNH. */
+    private static final String SPAWN_MODE_NAME = "getSpawnMode";
 
-    private static final String TARGET_ENTRY = TARGET.replace('.', '/') + ".class";
+    private static final String SPAWN_MODE_DESC = "(I)B";
+
+    private static final String TARGET_ENTRY = LightOverlayPatch.TARGET_CLASS.replace('.', '/') + ".class";
 
     /** Where NEI used to keep the logic; it must no longer carry the patterns. */
     private static final String OLD_TARGET_ENTRY = "codechicken/nei/WorldOverlayRenderer.class";
@@ -82,17 +96,15 @@ class LightOverlayRealJarTest {
         int block = LightOverlayPatch.indexOf(stock, LightOverlayPatch.BLOCK_LIGHT_SITE, 0);
         int sky = LightOverlayPatch.indexOf(stock, LightOverlayPatch.SKY_LIGHT_SITE, 0);
 
-        LightOverlayPatch.Result result = LightOverlayPatch.apply(stock, 1);
+        // The default config (0) gives this constant; the transformer reads the same defaults.
+        int constant = LightOverlayThreshold.constantFor(LightOverlaySettings.DEFAULT_MAX_LIGHT);
+
+        LightOverlayPatch.Result result = LightOverlayPatch.apply(stock, constant);
         assertEquals(LightOverlayPatch.State.PATCHED, result.state(), jar + ": " + TARGET_ENTRY + " did not patch");
         assertNotSame(stock, result.bytes(), jar + ": the patch must return a new array");
         byte[] patched = result.bytes();
 
-        List<Integer> changed = new ArrayList<Integer>();
-        for (int i = 0; i < stock.length; i++) {
-            if (stock[i] != patched[i]) {
-                changed.add(Integer.valueOf(i));
-            }
-        }
+        List<Integer> changed = changedBytes(stock, patched);
         assertEquals(
             LightOverlayPatch.SITE_COUNT,
             changed.size(),
@@ -107,15 +119,75 @@ class LightOverlayRealJarTest {
             jar + ": the second changed byte must be the sky-light operand");
         for (Integer position : changed) {
             assertEquals(8, stock[position.intValue()], jar + ": original operand at " + position + " must be 8");
-            assertEquals(1, patched[position.intValue()], jar + ": patched operand at " + position + " must be 1");
+            assertEquals(
+                constant,
+                patched[position.intValue()],
+                jar + ": patched operand at " + position + " must be the applied constant");
         }
+        assertTrue(
+            constant < LightOverlayThreshold.NEI_DEFAULT_CONSTANT,
+            jar + ": the applied constant must be below NEI's own");
+
+        // Method-body proof: the two sites sit inside getSpawnMode(int), not just anywhere in the file.
+        int[] stockJumps = sitesInSpawnMode(stock, jar, LightOverlayThreshold.NEI_DEFAULT_CONSTANT);
+        assertEquals(
+            Opcodes.IF_ICMPGE,
+            stockJumps[0],
+            jar + ": the first bipush 8 must be followed by if_icmpge (the block-light gate)");
+        assertEquals(
+            Opcodes.IF_ICMPLT,
+            stockJumps[1],
+            jar + ": the second bipush 8 must be followed by if_icmplt (the sky-light boundary)");
+        int[] patchedJumps = sitesInSpawnMode(patched, jar, constant);
+        assertEquals(stockJumps[0], patchedJumps[0], jar + ": the block-light jump must not change");
+        assertEquals(stockJumps[1], patchedJumps[1], jar + ": the sky-light jump must not change");
+
+        // Drive the transformer, not just the patch: name gate plus patch in one call.
+        byte[] viaTransformer = new LightOverlayTransformer()
+            .transform(LightOverlayPatch.TARGET_CLASS, LightOverlayPatch.TARGET_CLASS, stock);
+        assertEquals(stock.length, viaTransformer.length, jar + ": the transformer must not change the class length");
+        List<Integer> viaChanged = changedBytes(stock, viaTransformer);
+        assertEquals(
+            LightOverlayPatch.SITE_COUNT,
+            viaChanged.size(),
+            jar + ": the transformer must change exactly "
+                + LightOverlayPatch.SITE_COUNT
+                + " bytes, changed "
+                + viaChanged);
+        for (Integer position : viaChanged) {
+            assertEquals(8, stock[position.intValue()], jar + ": original operand at " + position + " must be 8");
+            assertEquals(
+                constant,
+                viaTransformer[position.intValue()],
+                jar + ": transformed operand at " + position + " must be the applied constant");
+        }
+        assertEquals(
+            LightOverlayPatch.State.ALREADY_PATCHED,
+            LightOverlayPatch.apply(viaTransformer, constant)
+                .state(),
+            jar + ": the transformer output must already carry the patch");
+
+        assertSame(
+            stock,
+            new LightOverlayTransformer()
+                .transform("codechicken.nei.WorldOverlayRenderer", "codechicken.nei.WorldOverlayRenderer", stock),
+            "the old class must pass through untouched");
+
+        byte[] viaTransformedName = new LightOverlayTransformer()
+            .transform("some.other.Name", LightOverlayPatch.TARGET_CLASS, stock);
+        assertEquals(
+            LightOverlayPatch.SITE_COUNT,
+            changedBytes(stock, viaTransformedName).size(),
+            jar + ": the transformer must also match on transformedName alone");
 
         ClassNode original = classNode(stock, jar);
         ClassNode after = classNode(patched, jar);
         assertEquals(original.name, after.name, jar + ": the patch must not rename the class");
         assertEquals(original.methods.size(), after.methods.size(), jar + ": the patch must not add or remove methods");
 
-        // Structural check: the patched class must still parse as a valid class file.
+        // Structural check only: checkDataFlow stays false because the verifier needs NEI and
+        // Minecraft classes on the classpath. JVM verification is proven by the throwaway loader below,
+        // which links the class.
         new ClassReader(patched).accept(new CheckClassAdapter(new ClassWriter(0), false), 0);
 
         // Load proof: a throwaway loader defines the patched bytes over the real jar.
@@ -128,7 +200,7 @@ class LightOverlayRealJarTest {
 
             @Override
             protected Class<?> findClass(String n) throws ClassNotFoundException {
-                if (TARGET.equals(n)) {
+                if (LightOverlayPatch.TARGET_CLASS.equals(n)) {
                     return defineClass(n, bytes, 0, bytes.length);
                 }
                 return super.findClass(n);
@@ -136,13 +208,16 @@ class LightOverlayRealJarTest {
         };
         Class<?> loaded;
         try {
-            loaded = Class.forName(TARGET, false, loader);
-            loaded.getDeclaredMethods();
+            loaded = Class.forName(LightOverlayPatch.TARGET_CLASS, false, loader);
+            // Resolving the method links and verifies the class; a VerifyError fails the test.
+            assertNotNull(
+                loaded.getDeclaredMethod(SPAWN_MODE_NAME, int.class),
+                "patched class no longer has getSpawnMode(int)");
         } catch (VerifyError invalid) {
-            fail(jar + ": patched " + TARGET + " does not verify: " + invalid);
+            fail(jar + ": patched " + LightOverlayPatch.TARGET_CLASS + " does not verify: " + invalid);
             return;
         } catch (ClassFormatError invalid) {
-            fail(jar + ": patched " + TARGET + " is not a valid class file: " + invalid);
+            fail(jar + ": patched " + LightOverlayPatch.TARGET_CLASS + " is not a valid class file: " + invalid);
             return;
         }
         assertSame(loader, loaded.getClassLoader(), jar + ": the patched class must come from the throwaway loader");
@@ -152,6 +227,11 @@ class LightOverlayRealJarTest {
 
     @Test
     void theOldWorldOverlayRendererTargetIsGone() throws Exception {
+        assertNotEquals(
+            "codechicken.nei.WorldOverlayRenderer",
+            LightOverlayPatch.TARGET_CLASS,
+            "NEI moved the overlay logic out of WorldOverlayRenderer; the transformer must follow");
+
         String jar = System.getenv(REAL_JAR_ENV);
         Assumptions.assumeTrue(
             jar != null && Files.isRegularFile(Paths.get(jar)),
@@ -162,7 +242,11 @@ class LightOverlayRealJarTest {
             ZipEntry entry = zip.getEntry(OLD_TARGET_ENTRY);
             if (entry == null) {
                 // NEI removed the class entirely; nothing to re-check.
-                assertTrue(true, jar + ": " + OLD_TARGET_ENTRY + " is absent, so it cannot carry the patterns");
+                assertNull(
+                    entry,
+                    jar + ": "
+                        + OLD_TARGET_ENTRY
+                        + " is present and carries no light-overlay site, which is unexpected");
                 return;
             }
             byte[] bytes = readClass(zip, OLD_TARGET_ENTRY, jar);
@@ -179,6 +263,99 @@ class LightOverlayRealJarTest {
                         + ") - NEI moved the logic back, re-check the transformer target");
             }
         }
+    }
+
+    /**
+     * Walks {@code getSpawnMode(int)} and returns the opcode that follows each of the two
+     * {@code bipush} comparison guards, in order, after asserting each operand is
+     * {@code expectedOperand}.
+     */
+    private static int[] sitesInSpawnMode(byte[] bytes, String jar, int expectedOperand) {
+        ClassNode node = classNode(bytes, jar);
+        MethodNode method = null;
+        for (MethodNode candidate : node.methods) {
+            if (SPAWN_MODE_NAME.equals(candidate.name) && SPAWN_MODE_DESC.equals(candidate.desc)) {
+                method = candidate;
+                break;
+            }
+        }
+        if (method == null) {
+            return fail(
+                jar + ": no "
+                    + SPAWN_MODE_NAME
+                    + SPAWN_MODE_DESC
+                    + " in "
+                    + LightOverlayPatch.TARGET_CLASS
+                    + " - the light-overlay sites cannot be checked");
+        }
+        List<Integer> operands = new ArrayList<Integer>();
+        List<Integer> jumps = new ArrayList<Integer>();
+        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+            if (!(insn instanceof IntInsnNode) || insn.getOpcode() != Opcodes.BIPUSH) {
+                continue;
+            }
+            // Labels, line numbers and frames are nodes too; skip them to the next real instruction.
+            AbstractInsnNode next = insn.getNext();
+            while (next != null && next.getOpcode() < 0) {
+                next = next.getNext();
+            }
+            if (next instanceof JumpInsnNode
+                && (next.getOpcode() == Opcodes.IF_ICMPGE || next.getOpcode() == Opcodes.IF_ICMPLT)) {
+                operands.add(Integer.valueOf(((IntInsnNode) insn).operand));
+                jumps.add(Integer.valueOf(next.getOpcode()));
+            }
+        }
+        int sameOperand = 0;
+        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+            if (insn instanceof IntInsnNode && insn.getOpcode() == Opcodes.BIPUSH
+                && ((IntInsnNode) insn).operand == expectedOperand) {
+                sameOperand++;
+            }
+        }
+        assertEquals(
+            LightOverlayPatch.SITE_COUNT,
+            sameOperand,
+            jar + ": "
+                + SPAWN_MODE_NAME
+                + " must carry exactly "
+                + LightOverlayPatch.SITE_COUNT
+                + " bipush "
+                + expectedOperand
+                + " instructions, found "
+                + sameOperand);
+        assertEquals(
+            LightOverlayPatch.SITE_COUNT,
+            operands.size(),
+            jar + ": "
+                + SPAWN_MODE_NAME
+                + " must have exactly "
+                + LightOverlayPatch.SITE_COUNT
+                + " bipush comparison guards, found "
+                + operands.size()
+                + " "
+                + operands);
+        for (Integer operand : operands) {
+            assertEquals(
+                Integer.valueOf(expectedOperand),
+                operand,
+                jar + ": comparison operand in " + SPAWN_MODE_NAME + " must be " + expectedOperand);
+        }
+        return new int[] { jumps.get(0)
+            .intValue(),
+            jumps.get(1)
+                .intValue() };
+    }
+
+    /** Every index at which {@code after} differs from {@code before}. */
+    private static List<Integer> changedBytes(byte[] before, byte[] after) {
+        assertEquals(before.length, after.length, "the two class files must have the same length");
+        List<Integer> changed = new ArrayList<Integer>();
+        for (int i = 0; i < before.length; i++) {
+            if (before[i] != after[i]) {
+                changed.add(Integer.valueOf(i));
+            }
+        }
+        return changed;
     }
 
     /** The class bytes from the jar, or a failure naming the jar and the missing entry. */

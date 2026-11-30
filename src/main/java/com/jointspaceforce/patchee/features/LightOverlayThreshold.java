@@ -1,15 +1,17 @@
 package com.jointspaceforce.patchee.features;
 
 /**
- * The pure decision behind the F7 light-overlay tweak: which light level still
- * gets an X.
+ * The pure decision behind the F7 light-overlay tweak: which light level the
+ * overlay still marks.
  *
  * <p>
- * NEI draws an X where a block's light value is <b>below</b> a comparison
- * constant, and its constant is the hardcoded {@code 8} (light 0-7 get an X).
- * The owner speaks in the level the X should appear <b>at</b>, so this class
- * exposes the owner's number {@code N} and converts it with {@code N + 1}:
- * N = 0 &rArr; 1 (X only in pitch dark), N = 7 &rArr; 8 (NEI's own default).
+ * NEI marks a block where its light value is <b>below</b> a comparison
+ * constant, and its constant is the hardcoded {@code 8} (light 0-7 are
+ * marked). The same constant is also NEI's sky-light boundary between its two
+ * grid shades. The owner speaks in the level the overlay should mark
+ * <b>at</b>, so this class exposes the owner's number {@code N} and converts it
+ * with {@code N + 1}: N = 0 &rArr; 1 (only pitch dark), N = 7 &rArr; 8 (NEI's
+ * own default).
  *
  * <p>
  * Values are clamped to the light range Minecraft actually has (0-15), so a
@@ -47,7 +49,7 @@ public final class LightOverlayThreshold {
     /**
      * The comparison constant NEI should use for the owner's light level {@code N}.
      *
-     * @param maxLight the highest light level that should still get an X
+     * @param maxLight the highest light level the overlay should still mark
      * @return {@code N + 1}, clamped to the light range
      */
     public static int constantFor(int maxLight) {
