@@ -1,5 +1,8 @@
 package com.jointspaceforce.patchee.asm;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import net.minecraft.launchwrapper.IClassTransformer;
 
 import org.apache.logging.log4j.LogManager;
@@ -148,7 +151,7 @@ public class FishTrapShiftClickTransformer implements IClassTransformer {
         /** The body was replaced; {@link Result#bytes()} is the patched class. */
         PATCHED,
 
-        /** The class already calls the hook; bytes are unchanged. */
+        /** The class already carries the exact rewritten body; bytes are unchanged. */
         ALREADY_PATCHED,
 
         /** The class is not the shape this patch knows; bytes are unchanged. */
@@ -223,7 +226,7 @@ public class FishTrapShiftClickTransformer implements IClassTransformer {
                 "found " + found + " method(s) carrying this descriptor and name, expected exactly 1",
                 original);
         }
-        if (alreadyPatched(transfer)) {
+        if (isRewritten(transfer)) {
             return new Result(State.ALREADY_PATCHED, original, transfer.name, transfer.name);
         }
 
@@ -238,6 +241,7 @@ public class FishTrapShiftClickTransformer implements IClassTransformer {
         transfer.invisibleLocalVariableAnnotations = null;
         transfer.visibleTypeAnnotations = null;
         transfer.invisibleTypeAnnotations = null;
+        // Belt-and-braces: ClassReader drops unknown method attributes without prototypes, so this cannot be reached.
         transfer.attrs = null;
 
         InsnList body = transfer.instructions;
@@ -268,19 +272,52 @@ public class FishTrapShiftClickTransformer implements IClassTransformer {
             || FishTrapShiftClick.METHOD_NAME_MCP.equals(methodName);
     }
 
-    /** True when the method already calls the hook. */
-    private static boolean alreadyPatched(MethodNode method) {
+    /**
+     * True only when the method already holds the exact body this patch writes:
+     * five real instructions in order ({@code ALOAD 0}, {@code ALOAD 1},
+     * {@code ILOAD 2}, the hook call, {@code ARETURN}), with no try/catch block
+     * and no local variable table. A method that calls the hook and does anything
+     * else is not this body; it is rewritten whole, which is correct.
+     */
+    private static boolean isRewritten(MethodNode method) {
+        if (!isEmpty(method.tryCatchBlocks) || !isEmpty(method.localVariables)) {
+            return false;
+        }
+        List<AbstractInsnNode> real = new ArrayList<AbstractInsnNode>();
         for (AbstractInsnNode insn : method.instructions.toArray()) {
-            if (insn.getOpcode() != Opcodes.INVOKESTATIC) {
-                continue;
-            }
-            MethodInsnNode call = (MethodInsnNode) insn;
-            if (FishTrapShiftClick.HOOK_OWNER.equals(call.owner) && FishTrapShiftClick.HOOK_NAME.equals(call.name)
-                && FishTrapShiftClick.HOOK_DESC.equals(call.desc)) {
-                return true;
+            if (insn.getOpcode() >= 0) {
+                // Labels, line numbers and frames are not real instructions.
+                real.add(insn);
             }
         }
-        return false;
+        if (real.size() != 5) {
+            return false;
+        }
+        return isLoad(real.get(0), Opcodes.ALOAD, 0) && isLoad(real.get(1), Opcodes.ALOAD, 1)
+            && isLoad(real.get(2), Opcodes.ILOAD, 2)
+            && isHookCall(real.get(3))
+            && real.get(4)
+                .getOpcode() == Opcodes.ARETURN;
+    }
+
+    /** True when {@code insn} is a load of {@code var} with {@code opcode}. */
+    private static boolean isLoad(AbstractInsnNode insn, int opcode, int var) {
+        return insn.getOpcode() == opcode && insn instanceof VarInsnNode && ((VarInsnNode) insn).var == var;
+    }
+
+    /** True when {@code insn} is the static call to {@link FishTrapShiftClick#transfer}. */
+    private static boolean isHookCall(AbstractInsnNode insn) {
+        if (!(insn instanceof MethodInsnNode)) {
+            return false;
+        }
+        MethodInsnNode call = (MethodInsnNode) insn;
+        return FishTrapShiftClick.HOOK_OWNER.equals(call.owner) && FishTrapShiftClick.HOOK_NAME.equals(call.name)
+            && FishTrapShiftClick.HOOK_DESC.equals(call.desc);
+    }
+
+    /** True when the list is absent or holds nothing. */
+    private static boolean isEmpty(List<?> list) {
+        return list == null || list.isEmpty();
     }
 
     /** One line per instruction of each method, for the fail-loud dump. */

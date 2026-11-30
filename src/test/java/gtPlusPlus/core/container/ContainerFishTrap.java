@@ -27,10 +27,12 @@ import net.minecraft.item.ItemStack;
  * <li>the same broken {@code transferStackInSlot} body GT++ ships: it copies the
  * clicked stack, marks the slot changed and returns {@code null} when the size
  * did not change — it never moves anything, which is the bug under test;</li>
- * <li>that body inside a {@code try}/{@code catch} and a {@code @Marker}
- * type annotation on the return type, so the compiled method carries a try/catch
- * block, an exception-handler frame, local variables and a runtime-visible type
- * annotation — every shape the transformer must clear;</li>
+ * <li>that body inside a {@code try}/{@code catch}, with a {@code @Marker} and
+ * a {@code @MarkerClass} type annotation on the return type and on two local
+ * variables' types, so the compiled method carries a try/catch block, an
+ * exception-handler frame, local variables, runtime-visible and runtime-invisible
+ * type annotations at both {@code METHOD_RETURN} and {@code LOCAL_VARIABLE} —
+ * every shape the transformer must clear;</li>
  * <li>{@link FixtureInventory}, a 15-slot inventory with {@code INV_SIZE}, so
  * the real self-check can run against it without GT++ on the classpath.</li>
  * </ul>
@@ -76,16 +78,26 @@ public class ContainerFishTrap extends Container {
      *
      * <p>
      * The slot lookup sits in a {@code try}/{@code catch} and the return type
-     * carries {@link Marker}, so the compiled method really holds a
-     * try/catch block, an exception-handler frame, local variables and a
-     * runtime-visible type annotation — the shapes the transformer must clear
-     * when it replaces the body. Nothing is thrown on the normal path, so the
-     * behaviour is the same as GT++'s.
+     * carries {@link Marker} and {@link MarkerClass}, while two locals' types
+     * carry one each, so the compiled method really holds a try/catch block, an
+     * exception-handler frame, local variables, and runtime-visible and
+     * runtime-invisible type annotations at both {@code METHOD_RETURN} and
+     * {@code LOCAL_VARIABLE} — the shapes the transformer must clear when it
+     * replaces the body. Nothing is thrown on the normal path and the two
+     * strings are never empty, so the early return is dead and the behaviour is
+     * the same as GT++'s.
      */
     @Override
-    public @Marker ItemStack transferStackInSlot(EntityPlayer player, int index) {
+    public @Marker @MarkerClass ItemStack transferStackInSlot(EntityPlayer player, int index) {
         ItemStack copy = null;
         try {
+            @Marker
+            String visibleLocal = "patchee";
+            @MarkerClass
+            String hiddenLocal = "patchee";
+            if (visibleLocal.isEmpty() && hiddenLocal.isEmpty()) {
+                return null;
+            }
             Slot slot = (Slot) inventorySlots.get(index);
             if (slot != null && slot.getHasStack()) {
                 ItemStack stack = slot.getStack();

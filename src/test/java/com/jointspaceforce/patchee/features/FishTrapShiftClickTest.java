@@ -178,7 +178,7 @@ class FishTrapShiftClickTest {
         assertFalse(FishTrapShiftClick.applied());
         assertFalse(FishTrapShiftClick.refused());
 
-        FishTrapShiftClick.markApplied();
+        FishTrapShiftClick.markAppliedForTest();
         assertTrue(FishTrapShiftClick.applied());
         assertFalse(FishTrapShiftClick.refused());
 

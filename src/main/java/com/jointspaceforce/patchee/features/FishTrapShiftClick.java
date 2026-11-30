@@ -124,11 +124,6 @@ public final class FishTrapShiftClick {
         return refused;
     }
 
-    /** Publish that the rewrite is in place (called by the transformer). */
-    public static void markApplied() {
-        markApplied(null);
-    }
-
     /**
      * Publish that the rewrite is in place and keep the class bytes the loader was
      * given (called by the transformer), so {@link #declaresHook(Class)} can check
@@ -136,6 +131,12 @@ public final class FishTrapShiftClick {
      */
     public static void markApplied(byte[] rewrittenBytes) {
         patchedClassBytes = rewrittenBytes;
+        applied = true;
+        refused = false;
+    }
+
+    /** Test seam: publish the applied flag without bytes. Package-private; the game never calls it. */
+    static void markAppliedForTest() {
         applied = true;
         refused = false;
     }
