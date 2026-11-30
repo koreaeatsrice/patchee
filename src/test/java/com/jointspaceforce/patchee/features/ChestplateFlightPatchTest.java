@@ -721,10 +721,10 @@ class ChestplateFlightPatchTest {
 
         MethodNode before = method(real);
         MethodNode after = method(result.bytes());
-        // The real IC2 method also carries its own 0.4f sideways-forward argument,
-        // (It no longer collides with the ascent: the ascent is 0.2875f.)
-        // so 0.4f now appears only as that sideways argument; the ascent and the
-        // descent are each pinned by "stored exactly once" on their own constant.
+        // The real IC2 method also carries its own 0.4f sideways-forward argument.
+        // That no longer collides with the ascent (0.2875f), so 0.4f now appears only
+        // as the sideways argument; the ascent and the descent are each pinned by
+        // "stored exactly once" on their own constant.
         assertEquals(
             1,
             floatStores(after, ChestplateFlight.hoverAscentTarget()),

@@ -8,8 +8,8 @@ import com.jointspaceforce.patchee.core.Outcome;
 import com.jointspaceforce.patchee.core.Step;
 
 /**
- * Puts IC2's Quantum Chestplate hover on the top rung of the vertical flight
- * ladder.
+ * Puts IC2's Quantum Chestplate hover on the middle rung of the vertical flight
+ * ladder, between the Advanced Nano and creative flight.
  *
  * <p>
  * IC2 clamps the hover climb to {@value ChestplateFlight#IC2_HOVER_JUMP_CLAMP}

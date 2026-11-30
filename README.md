@@ -30,7 +30,7 @@ A server-side GT:NH (1.7.10) mod that fixes other mods at load time without touc
 - **Pam's fish trap** — the sorter's move hotkeys work in the trap; plain shift-click already moves bait in and fish out.
 - **GT++ fish trap** — plain shift-click empties caught fish into your inventory, and the sorter's move hotkeys work.
 - **GregTech pollution settings** — stays on, but the four effect limits are maxed, so no downsides.
-- **IC2 and GraviSuite jetpacks** — the Quantum Chestplate hovers at 0.2875 (5.75 blocks a second), halfway between Advanced Nano's 4 and creative's 7.5.
+- **IC2 and GraviSuite jetpacks** — the Quantum rises and sinks at 5.75 blocks a second, halfway between Advanced Nano's 4 and creative's 7.5.
 
 ## Install
 
