@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.2] - 2026-11-30
+
+### Bug Fixes
+- **fishtrap**: plain shift-click drains GT++'s fish trap; sorter hotkeys work (#17) ([`7341445`](https://github.com/koreaeatsrice/patchee/commit/73414452965cbfd755350c2d13f3f36c43dfe846))
+
+### Contributors
+
+- @koreaeatsrice
+
+**Full changelog**: https://github.com/koreaeatsrice/patchee/compare/v1.10.1...v1.10.2
+
 ## [1.10.1] - 2026-11-30
 
 ### Bug Fixes
