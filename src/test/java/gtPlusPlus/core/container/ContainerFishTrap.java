@@ -26,7 +26,13 @@ import net.minecraft.item.ItemStack;
  * 0-8;</li>
  * <li>the same broken {@code transferStackInSlot} body GT++ ships: it copies the
  * clicked stack, marks the slot changed and returns {@code null} when the size
- * did not change — it never moves anything, which is the bug under test.</li>
+ * did not change — it never moves anything, which is the bug under test;</li>
+ * <li>that body inside a {@code try}/{@code catch} and a {@code @Marker}
+ * type annotation on the return type, so the compiled method carries a try/catch
+ * block, an exception-handler frame, local variables and a runtime-visible type
+ * annotation — every shape the transformer must clear;</li>
+ * <li>{@link FixtureInventory}, a 15-slot inventory with {@code INV_SIZE}, so
+ * the real self-check can run against it without GT++ on the classpath.</li>
  * </ul>
  *
  * <p>
@@ -65,25 +71,37 @@ public class ContainerFishTrap extends Container {
     }
 
     /**
-     * GT++'s broken shift-click, kept as-is: it never merges the stack into the
-     * other half of the container, so a shift-click moves nothing.
+     * GT++'s broken shift-click, kept as-is in behaviour: it never merges the
+     * stack into the other half of the container, so a shift-click moves nothing.
+     *
+     * <p>
+     * The slot lookup sits in a {@code try}/{@code catch} and the return type
+     * carries {@link Marker}, so the compiled method really holds a
+     * try/catch block, an exception-handler frame, local variables and a
+     * runtime-visible type annotation — the shapes the transformer must clear
+     * when it replaces the body. Nothing is thrown on the normal path, so the
+     * behaviour is the same as GT++'s.
      */
     @Override
-    public ItemStack transferStackInSlot(EntityPlayer player, int index) {
+    public @Marker ItemStack transferStackInSlot(EntityPlayer player, int index) {
         ItemStack copy = null;
-        Slot slot = (Slot) inventorySlots.get(index);
-        if (slot != null && slot.getHasStack()) {
-            ItemStack stack = slot.getStack();
-            copy = stack.copy();
-            if (stack.stackSize == 0) {
-                slot.putStack(null);
-            } else {
-                slot.onSlotChanged();
+        try {
+            Slot slot = (Slot) inventorySlots.get(index);
+            if (slot != null && slot.getHasStack()) {
+                ItemStack stack = slot.getStack();
+                copy = stack.copy();
+                if (stack.stackSize == 0) {
+                    slot.putStack(null);
+                } else {
+                    slot.onSlotChanged();
+                }
+                if (stack.stackSize == copy.stackSize) {
+                    return null;
+                }
+                slot.onPickupFromSlot(player, stack);
             }
-            if (stack.stackSize == copy.stackSize) {
-                return null;
-            }
-            slot.onPickupFromSlot(player, stack);
+        } catch (RuntimeException ignored) {
+            return null;
         }
         return copy;
     }
@@ -103,6 +121,96 @@ public class ContainerFishTrap extends Container {
         @Override
         public int getSlotStackLimit() {
             return 0;
+        }
+    }
+
+    /**
+     * Mimics {@code gtPlusPlus.core.inventories.InventoryFishTrap}: a plain
+     * 15-slot inventory with {@code INV_SIZE}, so the real self-check can run
+     * against it without GT++ on the test classpath.
+     */
+    public static final class FixtureInventory implements IInventory {
+
+        /** The trap's output slot count, as GT++ declares it. */
+        public static final int INV_SIZE = 15;
+
+        private final ItemStack[] stacks = new ItemStack[INV_SIZE];
+
+        @Override
+        public int getSizeInventory() {
+            return stacks.length;
+        }
+
+        @Override
+        public ItemStack getStackInSlot(int index) {
+            return stacks[index];
+        }
+
+        @Override
+        public ItemStack decrStackSize(int index, int count) {
+            ItemStack stack = stacks[index];
+            if (stack == null) {
+                return null;
+            }
+            if (stack.stackSize <= count) {
+                stacks[index] = null;
+                return stack;
+            }
+            ItemStack split = stack.splitStack(count);
+            if (stack.stackSize == 0) {
+                stacks[index] = null;
+            }
+            return split;
+        }
+
+        @Override
+        public ItemStack getStackInSlotOnClosing(int index) {
+            return null;
+        }
+
+        @Override
+        public void setInventorySlotContents(int index, ItemStack stack) {
+            stacks[index] = stack;
+        }
+
+        @Override
+        public int getInventoryStackLimit() {
+            return 64;
+        }
+
+        @Override
+        public void markDirty() {
+            // no-op: nothing to persist in a fixture
+        }
+
+        @Override
+        public boolean isUseableByPlayer(EntityPlayer player) {
+            return true;
+        }
+
+        @Override
+        public void openInventory() {
+            // no-op
+        }
+
+        @Override
+        public void closeInventory() {
+            // no-op
+        }
+
+        @Override
+        public boolean isItemValidForSlot(int index, ItemStack stack) {
+            return true;
+        }
+
+        @Override
+        public String getInventoryName() {
+            return "fixture";
+        }
+
+        @Override
+        public boolean hasCustomInventoryName() {
+            return false;
         }
     }
 }

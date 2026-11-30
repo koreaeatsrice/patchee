@@ -1,6 +1,6 @@
 # Bytecode transformers
 
-For an implementer changing `asm/` or adding a class-load patch. It covers the coremod entry, the six transformers,
+For an implementer changing `asm/` or adding a class-load patch. It covers the coremod entry, the seven transformers,
 the contract every one follows, and the class-load-order rules that decide what a transformer can know. The runtime
 pipeline is [PIPELINE.md](PIPELINE.md); the 1.7.10 name rules are [../ops/GTNH-INTERNALS.md](../ops/GTNH-INTERNALS.md).
 
@@ -11,7 +11,7 @@ pipeline is [PIPELINE.md](PIPELINE.md); the 1.7.10 name rules are [../ops/GTNH-I
 - declares `@IFMLLoadingPlugin.MCVersion("1.7.10")` and
   `@IFMLLoadingPlugin.TransformerExclusions({ "com.jointspaceforce.patchee." })` (`FMLPlugin.java:43-44`), so
   Patchee's own classes never pass through its transformers;
-- returns six class names from `getASMTransformerClass()` (`FMLPlugin.java:48-55`);
+- returns seven class names from `getASMTransformerClass()` (`FMLPlugin.java:52-60`);
 - returns `null` from `getModContainerClass()`, `getSetupClass()` and `getAccessTransformerClass()`
   (`FMLPlugin.java:58-65`, `89-91`);
 - runs `PollutionPreload.run(gameDirectory)` from `injectData` (`FMLPlugin.java:68-86`).
@@ -20,7 +20,7 @@ There is no coremod config file. Each transformer rejects every class except its
 The built jar declares the entry in its manifest as `FMLCorePlugin: com.jointspaceforce.patchee.asm.FMLPlugin`,
 written by the GTNH build from `coreModClass` in `gradle.properties`.
 
-## The six
+## The seven
 
 | Transformer | Target | Patch class | Sites | Change |
 |---|---|---|---|---|
@@ -30,6 +30,7 @@ written by the GTNH build from `coreModClass` in `gradle.properties`.
 | `ChestplateFlightTransformer` | `ic2.core.item.armor.ItemArmorQuantumSuit` | `features/ChestplateFlightPatch` | `SITE_COUNT = 1`, `SNEAK_SITE_COUNT = 1` (`ChestplateFlightPatch.java:238-244`) | Rewrites the hover jump clamp, adds a descent store after IC2's own `-0.1` store, adds the hold-altitude branch and a ground guard. |
 | `GraviSuiteFlightTransformer` | `gravisuite.ItemAdvancedJetPack` | `features/GraviSuiteFlightPatch` | `SITE_COUNT = 1` (`GraviSuiteFlightPatch.java:269`) | The same three flight edits for GraviSuite's jetpack. |
 | `HandshakeModListTransformer` | `cpw.mods.fml.common.network.handshake.FMLHandshakeServerState$2` | `features/HandshakeModListPatch` | one call site, the `accept` entry | Inserts `ALOAD 1 / ALOAD 2 / INVOKESTATIC SuperTankHandshake.observe` before the method's first instruction. Frames kept; `COMPUTE_MAXS`. |
+| `FishTrapShiftClickTransformer` | `gtPlusPlus.core.container.ContainerFishTrap` | `features/FishTrapShiftClick` | one method, `func_82846_b` / `transferStackInSlot` | Replaces the whole method body with a call to the Patchee hook; GT++'s original body is a no-op stub. Config-gated at class load by `enableGtppFishTrap`. |
 
 `GraviSuiteFlightTransformer` has no `Feature` class. It reads the three chestplate switches through
 `ChestplateFlightSettings.current()` (`GraviSuiteFlightTransformer.java:74-85`), so the three registered

@@ -74,6 +74,20 @@ class FishTrapShiftClickTransformerTest {
         // only provable from the bytes the transformer hands back.
         assertFalse(FishTrapShiftClick.declaresHook(gtPlusPlus.core.container.ContainerFishTrap.class));
 
+        // The fixture must really carry the shapes the patch clears — a
+        // try/catch block and a runtime-visible type annotation — or the
+        // cleared-body assertions below would prove nothing.
+        MethodNode fixtureTransfer = method(
+            read(original, ClassReader.EXPAND_FRAMES),
+            FishTrapShiftClick.METHOD_NAME_MCP,
+            FishTrapShiftClick.TRANSFER_DESC);
+        assertFalse(
+            empty(fixtureTransfer.tryCatchBlocks),
+            "the fixture's transfer method must carry a try/catch block");
+        assertFalse(
+            empty(fixtureTransfer.visibleTypeAnnotations),
+            "the fixture's transfer method must carry a runtime-visible type annotation");
+
         byte[] patched = withSettings(
             "B:enabled=true\nB:enableGtppFishTrap=true\n",
             () -> new FishTrapShiftClickTransformer().transform(TARGET, TARGET, original));
@@ -118,6 +132,27 @@ class FishTrapShiftClickTransformerTest {
         for (AbstractInsnNode insn : transfer.instructions.toArray()) {
             assertFalse(insn instanceof FrameNode, "the patched body must carry no frame");
         }
+
+        // The whole old body is gone: nothing survives except the five hook
+        // instructions — no labels, no line numbers, no stack-map frames, no
+        // try/catch, no debug locals, no annotations, no attributes.
+        assertEquals(
+            5,
+            transfer.instructions.size(),
+            "the patched method must hold exactly the five hook instructions");
+        assertTrue(empty(transfer.tryCatchBlocks), "the patched method must carry no try/catch block");
+        assertTrue(empty(transfer.localVariables), "the patched method must carry no local variable table");
+        assertTrue(
+            empty(transfer.visibleLocalVariableAnnotations),
+            "the patched method must carry no visible local-variable annotations");
+        assertTrue(
+            empty(transfer.invisibleLocalVariableAnnotations),
+            "the patched method must carry no invisible local-variable annotations");
+        assertTrue(empty(transfer.visibleTypeAnnotations), "the patched method must carry no visible type annotations");
+        assertTrue(
+            empty(transfer.invisibleTypeAnnotations),
+            "the patched method must carry no invisible type annotations");
+        assertTrue(empty(transfer.attrs), "the patched method must carry no attributes");
 
         assertTrue(FishTrapShiftClick.applied());
         assertFalse(FishTrapShiftClick.refused());
@@ -322,6 +357,11 @@ class FishTrapShiftClickTransformerTest {
         }
         assertNotNull(found, "no method " + name + desc);
         return found;
+    }
+
+    /** True when the list is absent or holds nothing — the cleared-body shape. */
+    private static boolean empty(List<?> list) {
+        return list == null || list.isEmpty();
     }
 
     /** Real instructions only: labels, line numbers and frames are skipped. */

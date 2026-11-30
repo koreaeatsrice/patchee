@@ -40,7 +40,7 @@ import org.objectweb.asm.tree.MethodNode;
  * {@code isItemValid} false and {@code getSlotStackLimit} 0, so nothing may
  * ever be put back into them — not even the sorter's own move hotkeys. So a
  * shift-click on a trap slot only ever drains into the player's inventory
- * (player main inventory, then hotbar), and a shift-click in the player
+ * (hotbar first, then main inventory), and a shift-click in the player
  * inventory never puts anything back: the trap takes no input, and 1.7.10's
  * {@code mergeItemStack} ignores the slot's {@code isItemValid} and stack
  * limit, so the hook guards the player-to-trap direction itself.
@@ -189,6 +189,11 @@ public final class FishTrapShiftClick {
 
     /** True when the parsed class holds a call to the hook in the transfer method. */
     private static boolean carriesHook(ClassNode node) {
+        // Stale bytes for another class must never answer true, even when they
+        // happen to carry a same-shaped method.
+        if (!TARGET_CLASS.equals(node.name.replace('/', '.'))) {
+            return false;
+        }
         for (MethodNode method : node.methods) {
             if (!TRANSFER_DESC.equals(method.desc)) {
                 continue;
