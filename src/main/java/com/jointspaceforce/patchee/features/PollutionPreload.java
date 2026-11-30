@@ -10,8 +10,6 @@ import java.util.TimeZone;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import cpw.mods.fml.common.Loader;
-
 /**
  * The coremod (pre-load) half of PollutionNoNegatives.
  *
@@ -42,9 +40,6 @@ public final class PollutionPreload {
     private static final String ID = "[PollutionNoNegatives]";
 
     private static final Logger LOG = LogManager.getLogger("patchee");
-
-    /** GregTech's mod id, as registered with FML. */
-    private static final String GT_MODID = "gregtech";
 
     private PollutionPreload() {}
 
@@ -92,15 +87,16 @@ public final class PollutionPreload {
     }
 
     /**
-     * Is GregTech here? FML fills its mod-id table later, in
-     * {@code Loader.loadMods}, so {@link Loader#isModLoaded(String)} answers
-     * {@code false} for every mod while a coremod's {@code injectData} runs. The
-     * mod jar in {@code mods/} and GregTech's config folder are the signals that
-     * work this early; with neither, there is nothing to rewrite on this boot
-     * anyway.
+     * Is GregTech here? FML's {@code Loader} must never be referenced from
+     * {@code injectData}: touching it defines {@code Loader} before jarjar's
+     * LoaderV2 patch applies, and FML's own
+     * {@code Loader.instance()} then dies with an {@code IllegalAccessError} on
+     * GT:NH 2.9.2+ (jarjar 0.4.1). At this stage the only safe signals are
+     * GregTech's config folder and a {@code mods/*.jar} name scan; with neither,
+     * there is nothing to rewrite on this boot anyway.
      */
     private static boolean gregTechPresent(File gameDir, File configDir) {
-        if (Loader.isModLoaded(GT_MODID) || new File(configDir, "GregTech").isDirectory()) {
+        if (new File(configDir, "GregTech").isDirectory()) {
             return true;
         }
         File[] jars = new File(gameDir, "mods").listFiles();
