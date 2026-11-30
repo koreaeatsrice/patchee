@@ -86,7 +86,7 @@ public final class LightOverlayFeature implements Feature {
 
     /**
      * Stays null: the transformer skips a class it never sees, and {@link #armedStep()}
-     * logs the one "not installed" line for an older NEI, so there is no separate
+     * logs the one "not installed" line when the class is absent, so there is no separate
      * boot-time target gate wired here.
      */
     @Override
@@ -113,8 +113,8 @@ public final class LightOverlayFeature implements Feature {
      * <p>
      * The presence check reads this class's class loader for NEI's target class, so
      * the "armed" line only ever appears when the class this patch edits is really
-     * there. An older NEI, or no NEI at all, logs one "not installed" line instead
-     * and never says "armed".
+     * there. If this NEI does not define that class — or NEI is not loaded at all — the
+     * step logs one "not installed" line instead and never says "armed".
      *
      * <p>
      * The step proves the class exists and the level requested; the transformer

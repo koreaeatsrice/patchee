@@ -23,7 +23,7 @@ import com.jointspaceforce.patchee.features.LightOverlayThreshold;
  *
  * <p>
  * A failure that reaches the transformer is reported at ERROR and the class is
- * left as NEI ships it; an older NEI that never defines this class is simply
+ * left as NEI ships it; an NEI that never defines this class is simply
  * never patched, and logs no line of its own. Any unexpected
  * {@link Throwable} returns the original bytes too. This runs inside the class
  * loader, where throwing would take the game down, so it never throws.
