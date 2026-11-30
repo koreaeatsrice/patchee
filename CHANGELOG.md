@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.0] - 2026-11-30
+
+### Features
+- **greenscreen**: make Lapis Caelestis hammer-harvestable (#14) ([`d06aa7b`](https://github.com/koreaeatsrice/patchee/commit/d06aa7bf199d52ac924b84c10e0363f944f25ce1))
+- **flight**: quantum hovers at 0.4 a tick, advanced nano back to stock 0.2 (#13) ([`a5d8b63`](https://github.com/koreaeatsrice/patchee/commit/a5d8b637c454ceb1afd24e487c6545766507111d))
+
+### Bug Fixes
+- **greenscreen**: fail loud per meta, verify level, add self-test (#15) ([`93f3ca7`](https://github.com/koreaeatsrice/patchee/commit/93f3ca713f3fab9c172ed0da454619fd43b24c92))
+
+### Contributors
+
+- @koreaeatsrice
+
+**Full changelog**: https://github.com/koreaeatsrice/patchee/compare/v1.9.1...v1.10.0
+
 ## [1.9.1] - 2026-11-21
 
 ### Bug Fixes
