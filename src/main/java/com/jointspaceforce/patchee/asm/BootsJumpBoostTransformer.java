@@ -29,8 +29,10 @@ import com.jointspaceforce.patchee.features.FlightGravitySettings;
  * <p>
  * Every failure mode is soft and loud: a class that is not Thaumcraft's is skipped
  * immediately, a Thaumcraft whose shape is not recognised is reported at ERROR with
- * the instruction dump and handed back untouched, and any unexpected {@link Throwable}
- * returns the original bytes. This runs inside the class loader, where throwing would
+ * the instruction dump, marked refused through {@link BootsJumpBoost#markRefused()} so
+ * the boot line can tell a refusal from a class that has not loaded yet, and handed back
+ * untouched, and any unexpected {@link Throwable} returns the original bytes and is not
+ * counted as a refusal. This runs inside the class loader, where throwing would
  * take the game down, so it never throws.
  */
 public class BootsJumpBoostTransformer implements IClassTransformer {
@@ -103,6 +105,10 @@ public class BootsJumpBoostTransformer implements IClassTransformer {
                 LOG.info("[BootsJumpBoostHoverSuppress] {} already carries the hook — bytes unchanged", className);
                 return original;
             default:
+                // The class was seen and its shape is not the one this patch knows: publish
+                // that so the boot line says "refused" instead of "not loaded yet". A
+                // Throwable is not a refusal — it is already soft and logged above.
+                BootsJumpBoost.markRefused();
                 LOG.error(
                     "[BootsJumpBoostHoverSuppress] {} does not have the shape this patch knows — Thaumcraft's jump "
                         + "handler left exactly as it ships ({}). Expected one {} method with one {} literal preceded "

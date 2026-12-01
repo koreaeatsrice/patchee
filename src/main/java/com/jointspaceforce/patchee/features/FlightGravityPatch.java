@@ -70,7 +70,7 @@ import org.objectweb.asm.tree.VarInsnNode;
  * per tick, and the stored value on the odd ticks is {@code -0.0176} =
  * {@code (0 - 0.018) * 0.98}. After the patch the Moon moves {@code 0.0} every tick and
  * stores {@code -0.0784}, the same as the Overworld. The sneak ramp out of an idle hover to
- * the {@code -0.2875} sink reaches the target in 5 ticks in the Overworld, 21 ticks on the
+ * the {@code -0.2875} sink reaches the target in 5 ticks in the Overworld, about 20 ticks on the
  * Moon, and 5 after the patch.
  *
  * <p>

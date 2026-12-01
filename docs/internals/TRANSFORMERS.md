@@ -9,7 +9,7 @@ pipeline is [PIPELINE.md](PIPELINE.md); the 1.7.10 name rules are [../ops/GTNH-I
 `asm/FMLPlugin.java` is the `IFMLLoadingPlugin`. It:
 
 - declares `@IFMLLoadingPlugin.MCVersion("1.7.10")` and
-  `@IFMLLoadingPlugin.TransformerExclusions({ "com.jointspaceforce.patchee." })` (`FMLPlugin.java:47-48`), so
+  `@IFMLLoadingPlugin.TransformerExclusions({ "com.jointspaceforce.patchee." })` (`FMLPlugin.java:52-53`), so
   Patchee's own classes never pass through its transformers;
 - returns nine class names from `getASMTransformerClass()` (`FMLPlugin.java:57-66`);
 - returns `null` from `getModContainerClass()`, `getSetupClass()` and `getAccessTransformerClass()`
@@ -78,7 +78,8 @@ Every transformer follows the shape in `LightOverlayTransformer.java:53-117` and
 A transformer never adds, removes or renames a method. `LightOverlay` changes operands only. `TeamChunkCap` injects
 three instructions per return site and leaves the class's own frames alone. `FinalCastleBreak` re-points calls.
 `ChestplateFlight` and `GraviSuiteFlight` replace or append stores and add one guarded branch. `FlightGravity`
-re-points one call and leaves the branch structure alone; `BootsJumpBoost` swaps one literal for a call.
+inserts one hook call and one conditional return after the provider `ifeq`, re-points that `ifeq` past the insert,
+and adds exactly one `F_SAME` stack map frame; `BootsJumpBoost` swaps one literal for a call.
 
 ## What a transformer cannot know
 

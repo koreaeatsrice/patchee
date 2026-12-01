@@ -15,9 +15,13 @@ package com.jointspaceforce.patchee.features;
  * </pre>
  *
  * <p>
- * That impulse is additive, so it also fires while hover mode is holding the player
- * at a height, and lifts the hover a quarter block every time the player jumps. The
- * rule here is one line: while hover mode is on, the impulse is {@code 0.0}.
+ * The impulse only ever lands on a ground jump: {@code jump()} is called only from the
+ * {@code onGround && jumpTicks == 0} branch, so nothing here adds it while hover mode holds
+ * the player off the ground, and the water branch adds {@code 0.04} without calling
+ * {@code jump()} at all. The rule here is one line: while hover mode is on, the impulse is
+ * {@code 0.0}. Whether that rule is in force is answered by the transformer's flag,
+ * {@link #patched()} or {@link #refused()}, not by a jump: a jump off the ground can never
+ * prove the patch, and a hover never fires one.
  *
  * <p>
  * Only that one impulse is gated. The boots keep their step height, their forward
@@ -50,6 +54,8 @@ public final class BootsJumpBoost {
 
     private static volatile boolean patched;
 
+    private static volatile boolean refused;
+
     private BootsJumpBoost() {}
 
     /**
@@ -70,8 +76,23 @@ public final class BootsJumpBoost {
         return patched;
     }
 
-    /** Test seam: forget what this JVM has patched so far. */
+    /**
+     * The transformer publishes a refused site rewrite here. Refused means the target class
+     * was seen this boot and its shape was not the one this patch knows, so the bytes went
+     * back untouched and the boot line must say so instead of "not loaded yet".
+     */
+    public static void markRefused() {
+        refused = true;
+    }
+
+    /** True when Thaumcraft's jump handler was seen this boot and its shape was refused. */
+    public static boolean refused() {
+        return refused;
+    }
+
+    /** Test seam: forget what this JVM has patched or refused so far. */
     static void resetForTest() {
         patched = false;
+        refused = false;
     }
 }

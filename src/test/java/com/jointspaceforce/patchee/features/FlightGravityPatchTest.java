@@ -590,7 +590,8 @@ class FlightGravityPatchTest {
 
     // ---- helpers: the synthetic Galacticraft shape -------------------------
 
-    private static byte[] worldUtil(boolean frameAtResume) {
+    /** Shared with {@link FlightGravityTransformerTest}; see the shape documented below. */
+    static byte[] worldUtil(boolean frameAtResume) {
         return worldUtil(frameAtResume, true);
     }
 
@@ -653,8 +654,8 @@ class FlightGravityPatchTest {
         return writer.toByteArray();
     }
 
-    /** The same class with no provider test at all. */
-    private static byte[] worldUtilWithoutProviderTest() {
+    /** The same class with no provider test at all, shared with {@link FlightGravityTransformerTest}. */
+    static byte[] worldUtilWithoutProviderTest() {
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         writer.visit(
             Opcodes.V1_8,
@@ -708,8 +709,8 @@ class FlightGravityPatchTest {
         return writer.toByteArray();
     }
 
-    /** The right method on the wrong class. */
-    private static byte[] worldUtilInOtherClass() {
+    /** The right method on the wrong class, shared with {@link FlightGravityTransformerTest}. */
+    static byte[] worldUtilInOtherClass() {
         byte[] right = worldUtil(false);
         ClassNode node = read(right);
         // A plainly fake class: no jar ships com.example.OtherUtil, so the test cannot imply one.

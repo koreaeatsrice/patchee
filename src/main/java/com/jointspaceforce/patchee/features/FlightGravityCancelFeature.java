@@ -7,6 +7,8 @@ import com.jointspaceforce.patchee.core.Feature;
 import com.jointspaceforce.patchee.core.Outcome;
 import com.jointspaceforce.patchee.core.Step;
 
+import cpw.mods.fml.common.Loader;
+
 /**
  * Replaces Galacticraft's planet pull with the Overworld's while the player is holding a hover flight.
  *
@@ -72,8 +74,9 @@ public final class FlightGravityCancelFeature implements Feature {
             + "distance in both worlds and only the stored next-tick value differs: idle hover moves 0.0 / -0.0176 "
             + "on alternate Moon ticks (average sink 0.0088, stored -0.0176 = (0 - 0.018) * 0.98) while the "
             + "Overworld moves 0.0 every tick and stores -0.0784, the sneak ramp from idle hover to the -0.2875 "
-            + "sink takes 21 ticks on the Moon against 5 in the Overworld, and after the patch the Moon moves 0.0 "
-            + "every tick, stores -0.0784 and ramps in 5. The hover flag is the only signal every suit shares, so "
+            + "sink takes about 20 ticks on the Moon against 5 in the Overworld, and after the patch the Moon "
+            + "moves 0.0 every tick, stores -0.0784 and ramps in 5. The hover flag is the only signal every suit "
+            + "shares, so "
             + "a flat suit or a switched-off jetpack keeps the replacement and falls at the Overworld pull, 0.08, "
             + "instead of the planet's 0.018 on the Moon and 0.005 in orbit. Replacing the pull with 0.0 was "
             + "rejected: motionY would then decay only by 0.98 from the 0.2875 climb, about 14.4 blocks of coast, "
@@ -112,10 +115,11 @@ public final class FlightGravityCancelFeature implements Feature {
 
     /**
      * One loud boot line, with three outcomes. It stays quiet about success until the transformer
-     * really rewrote the helper this boot, tells the truth when the shape was refused, and says
-     * plainly when the class has simply not loaded yet — Galacticraft loads {@code WorldUtil} when
-     * the world or the server starts, which on a multiplayer client is not this step and is never
-     * {@code serverStarting} (a client never fires that event).
+     * really rewrote the helper this boot, tells the truth when the shape was refused, and tells
+     * a missing Galacticraft apart from a class that has simply not loaded yet — Galacticraft
+     * loads {@code WorldUtil} when the world or the server starts, which on a multiplayer client
+     * is not this step and is never {@code serverStarting} (a client never fires that event).
+     * The mod id check does not load {@code WorldUtil}; it only answers whether the jar is there.
      */
     private Step armedStep() {
         return ctx -> {
@@ -135,6 +139,13 @@ public final class FlightGravityCancelFeature implements Feature {
                             + "getGravityForEntity is not the shape this patch knows (the shape dump is the "
                             + "[FlightGravityCancel] ERROR line above); the planet pull stays stock");
                 return Outcome.FAILED;
+            }
+            if (!Loader.isModLoaded("GalacticraftCore")) {
+                ctx.log()
+                    .info(
+                        "[FlightGravityCancel] Galacticraft is not installed — WorldUtil was never seen, so the patch "
+                            + "did not apply and the planet pull stays stock");
+                return Outcome.SKIPPED;
             }
             ctx.log()
                 .info(

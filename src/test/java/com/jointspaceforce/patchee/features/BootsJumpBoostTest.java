@@ -1,6 +1,7 @@
 package com.jointspaceforce.patchee.features;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -52,5 +53,36 @@ class BootsJumpBoostTest {
         assertEquals(BootsJumpBoost.ID, new BootsJumpBoostHoverSuppressFeature().id());
         assertEquals(BootsJumpBoost.DEFAULT_ENABLED, new BootsJumpBoostHoverSuppressFeature().defaultEnabled());
         assertTrue(BootsJumpBoost.DEFAULT_ENABLED);
+    }
+
+    // ---- the boot line's two flags, the same shape as FlightGravity ----------
+
+    @Test
+    void aFreshBootAnswersNeitherPatchedNorRefused() {
+        BootsJumpBoost.resetForTest();
+        assertFalse(BootsJumpBoost.patched(), "a fresh boot must not claim a patch");
+        assertFalse(BootsJumpBoost.refused(), "a fresh boot must not claim a refusal");
+    }
+
+    @Test
+    void resetForTestClearsBothFlags() {
+        BootsJumpBoost.markPatched();
+        BootsJumpBoost.markRefused();
+        assertTrue(BootsJumpBoost.patched());
+        assertTrue(BootsJumpBoost.refused());
+
+        BootsJumpBoost.resetForTest();
+
+        assertFalse(BootsJumpBoost.patched(), "resetForTest must clear the patched flag");
+        assertFalse(BootsJumpBoost.refused(), "resetForTest must clear the refused flag");
+    }
+
+    @Test
+    void markRefusedAloneAnswersRefusedAndNotPatched() {
+        BootsJumpBoost.resetForTest();
+        BootsJumpBoost.markRefused();
+
+        assertTrue(BootsJumpBoost.refused(), "markRefused must answer refused");
+        assertFalse(BootsJumpBoost.patched(), "a refused shape must never answer patched");
     }
 }

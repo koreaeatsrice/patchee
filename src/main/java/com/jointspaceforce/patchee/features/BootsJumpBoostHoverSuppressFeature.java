@@ -7,6 +7,8 @@ import com.jointspaceforce.patchee.core.Feature;
 import com.jointspaceforce.patchee.core.Outcome;
 import com.jointspaceforce.patchee.core.Step;
 
+import cpw.mods.fml.common.Loader;
+
 /**
  * Drops Thaumcraft's Boots of the Traveler jump impulse while hover mode is on.
  *
@@ -88,30 +90,42 @@ public final class BootsJumpBoostHoverSuppressFeature implements Feature {
     }
 
     /**
-     * One loud boot line, and only when the transformer really rewrote the handler this
-     * boot — a class whose shape was refused must not report "armed".
+     * One loud boot line, with three outcomes. It stays quiet about success until the transformer
+     * really rewrote the handler this boot, tells the truth when the shape was refused, and
+     * tells a missing Thaumcraft apart from a class that has simply not loaded yet. The mod id
+     * check does not load {@code EventHandlerEntity}; it only answers whether the jar is there.
      */
     private Step armedStep() {
         return ctx -> {
-            if (!BootsJumpBoost.patched()) {
-                // Two shapes of "not patched": the class was never seen (Thaumcraft absent,
-                // the transformer logs nothing at all) or it was seen and refused (that is
-                // the transformer's ERROR line). Never point at a line that may not exist.
+            if (BootsJumpBoost.patched()) {
                 ctx.log()
                     .info(
-                        "[BootsJumpBoostHoverSuppress] Thaumcraft's EventHandlerEntity class was not patched this "
-                            + "boot — either it was never seen, because Thaumcraft is absent (then the transformer "
-                            + "logged nothing), or it was seen and its playerJumps shape did not match, which is the "
-                            + "[BootsJumpBoostHoverSuppress] ERROR line above; the jump impulse is unchanged");
+                        "[BootsJumpBoostHoverSuppress] armed — the Boots of the Traveler 0.275 jump impulse is 0.0 while "
+                            + "hover mode is on (jump() only runs on the ground, so every ground jump loses it); step "
+                            + "height, forward push, jump factors and the fall-distance trim are untouched, and with "
+                            + "hover off the impulse stays 0.2750000059604645");
+                return Outcome.APPLIED;
+            }
+            if (BootsJumpBoost.refused()) {
+                ctx.log()
+                    .info(
+                        "[BootsJumpBoostHoverSuppress] failed — EventHandlerEntity was seen this boot and its playerJumps "
+                            + "is not the shape this patch knows (the shape dump is the "
+                            + "[BootsJumpBoostHoverSuppress] ERROR line above); the jump impulse is unchanged");
+                return Outcome.FAILED;
+            }
+            if (!Loader.isModLoaded("Thaumcraft")) {
+                ctx.log()
+                    .info(
+                        "[BootsJumpBoostHoverSuppress] Thaumcraft is not installed — EventHandlerEntity was never seen, so "
+                            + "the patch did not apply and the jump impulse stays stock");
                 return Outcome.SKIPPED;
             }
             ctx.log()
                 .info(
-                    "[BootsJumpBoostHoverSuppress] armed — the Boots of the Traveler 0.275 jump impulse is 0.0 while "
-                        + "hover mode is on (jump() only runs on the ground, so every ground jump loses it); step "
-                        + "height, forward push, jump factors and the fall-distance trim are untouched, and with "
-                        + "hover off the impulse stays 0.2750000059604645");
-            return Outcome.APPLIED;
+                    "[BootsJumpBoostHoverSuppress] EventHandlerEntity has not loaded yet this boot — the transformer "
+                        + "logs when it lands, and until then the jump impulse is unchanged");
+            return Outcome.SKIPPED;
         };
     }
 }

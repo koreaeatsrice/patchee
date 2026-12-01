@@ -457,8 +457,8 @@ class BootsJumpBoostPatchTest {
 
     // ---- helpers: the synthetic Thaumcraft shape ---------------------------
 
-    /** The handler bodies this patch keys on, and the ones it must refuse. */
-    private enum Shape {
+    /** The handler bodies this patch keys on, and the ones it must refuse. Shared with the transformer test. */
+    enum Shape {
 
         /** The shipped form: the event field is dup'ed, then motionY is read. */
         EVENT,
@@ -479,7 +479,8 @@ class BootsJumpBoostPatchTest {
         NO_MOTION_READ
     }
 
-    private static byte[] handler(String className, Shape shape) {
+    /** A synthetic handler of the given shape; shared with {@link BootsJumpBoostTransformerTest}. */
+    static byte[] handler(String className, Shape shape) {
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, className, null, "java/lang/Object", null);
 
