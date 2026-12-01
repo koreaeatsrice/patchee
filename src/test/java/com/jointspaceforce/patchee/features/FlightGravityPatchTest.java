@@ -1,0 +1,594 @@
+package com.jointspaceforce.patchee.features;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.ZipFile;
+
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.FrameNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.LdcInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
+import org.objectweb.asm.tree.VarInsnNode;
+
+/**
+ * The FlightGravity byte patch: one branch inside Galacticraft's
+ * {@code WorldUtil.getGravityForEntity(Entity)}.
+ *
+ * <p>
+ * Galacticraft ships closed source, so the repo does not carry its class file. The tests
+ * rebuild the instruction sequence this patch keys on, the opening of the shipped GTNH
+ * build ({@code javap -p -c micdoodle8.mods.galacticraft.core.util.WorldUtil}:
+ * {@code aload_0}, {@code getfield field_70170_p}, {@code getfield field_73011_w},
+ * {@code instanceof IGalacticraftWorldProvider} at offset 7, {@code ifeq 244}, an
+ * {@code instanceof IAntiGrav} branch at 244 returning {@code 0.0}, and {@code 0.08d}
+ * returns in both the Galacticraft branch and the non-Galacticraft tail at 253), and pin:
+ *
+ * <ul>
+ * <li>the hook call sits immediately after the provider test's {@code ifeq}, inside the
+ * Galacticraft branch, so the Overworld, Nether and End never reach it;</li>
+ * <li>that branch returns {@code 0.08d} — the stock double, through an
+ * {@code ldc2_w}/{@code dreturn} pair, with no {@code dconst_0} left in it;</li>
+ * <li>both {@code 0.08d} returns survive;</li>
+ * <li>the resume point is handled both when it already carries a stack map frame and
+ * when it does not (the real class does not);</li>
+ * <li>idempotence, and refusal of every other shape;</li>
+ * <li>optionally, against the real jar when {@code PATCHEE_GC_JAR} is set.</li>
+ * </ul>
+ */
+class FlightGravityPatchTest {
+
+    /** Set to the GTNH Galacticraft jar to run the real-bytes checks; skipped otherwise. */
+    private static final String REAL_JAR_ENV = "PATCHEE_GC_JAR";
+
+    private static final String ENTITY = "net/minecraft/entity/Entity";
+    private static final String WORLD = "net/minecraft/world/World";
+    private static final String PROVIDER = "net/minecraft/world/WorldProvider";
+
+    /** The five instructions the patch inserts, plus the provider test's own ifeq. */
+    private static final int INSERTED_INSTRUCTIONS = 5;
+
+    // ---- the stock shape ---------------------------------------------------
+
+    @Test
+    void theHookSitsImmediatelyAfterTheProviderTest() {
+        byte[] original = worldUtil(false);
+        FlightGravityPatch.Result result = FlightGravityPatch.apply(original);
+        assertEquals(FlightGravityPatch.State.PATCHED, result.state(), result.detail());
+        assertEquals(1, result.sites());
+
+        MethodNode method = method(result.bytes());
+        int provider = providerTestIndex(method);
+        List<AbstractInsnNode> insns = realInsns(method);
+        assertEquals(
+            realInsns(method(original)).size() + INSERTED_INSTRUCTIONS,
+            insns.size(),
+            "the method must grow by exactly the inserted block");
+
+        // aload_0, getfield world, getfield provider, instanceof, ifeq
+        assertEquals(
+            Opcodes.ALOAD,
+            insns.get(provider - 3)
+                .getOpcode());
+        FieldInsnNode providerField = (FieldInsnNode) insns.get(provider - 1);
+        assertEquals(WORLD, providerField.owner);
+        assertEquals("field_73011_w", providerField.name);
+        JumpInsnNode branch = (JumpInsnNode) insns.get(provider + 1);
+        assertEquals(Opcodes.IFEQ, branch.getOpcode());
+
+        // The insert: aload_0 / invokestatic hook / ifeq / dconst_0 / dreturn
+        VarInsnNode self = (VarInsnNode) insns.get(provider + 2);
+        assertEquals(Opcodes.ALOAD, self.getOpcode());
+        assertEquals(0, self.var, "the entity is local 0 of a static method");
+        MethodInsnNode hook = (MethodInsnNode) insns.get(provider + 3);
+        assertEquals(Opcodes.INVOKESTATIC, hook.getOpcode());
+        assertEquals(FlightGravityPatch.HOOK_OWNER, hook.owner);
+        assertEquals(FlightGravityPatch.HOOK_NAME, hook.name);
+        assertEquals(FlightGravityPatch.HOOK_DESC, hook.desc);
+        assertEquals(
+            Opcodes.IFEQ,
+            insns.get(provider + 4)
+                .getOpcode());
+        // ldc2_w 0.08d: an LDC node holding a Double, the same constant the stock tail uses.
+        assertTrue(insns.get(provider + 5) instanceof LdcInsnNode, "the taken branch must load 0.08d");
+        assertEquals(
+            Opcodes.LDC,
+            insns.get(provider + 5)
+                .getOpcode(),
+            "a Double constant is written as ldc2_w");
+        assertEquals(
+            0,
+            Double.compare(0.08d, (Double) ((LdcInsnNode) insns.get(provider + 5)).cst),
+            "the taken branch must return the stock 0.08d, not 0.0");
+        assertEquals(
+            Opcodes.DRETURN,
+            insns.get(provider + 6)
+                .getOpcode());
+        // The original branch body follows the insert untouched.
+        assertTrue(insns.get(provider + 7) instanceof LdcInsnNode, "the stock branch body moved");
+        assertEquals(0, Double.compare(0.08d, (Double) ((LdcInsnNode) insns.get(provider + 7)).cst));
+    }
+
+    @Test
+    void theReplacedBranchReturnsTheOverworldPullAndSkipsTheStockReturn() {
+        MethodNode method = method(
+            FlightGravityPatch.apply(worldUtil(false))
+                .bytes());
+        int provider = providerTestIndex(method);
+        List<AbstractInsnNode> insns = realInsns(method);
+
+        JumpInsnNode replaceBranch = (JumpInsnNode) insns.get(provider + 4);
+        AbstractInsnNode literal = insns.get(provider + 5);
+        assertTrue(literal instanceof LdcInsnNode, "the taken branch must load a literal");
+        assertEquals(
+            0,
+            Double.compare(0.08d, (Double) ((LdcInsnNode) literal).cst),
+            "the taken branch must return 0.08d");
+        int replacedReturn = method.instructions.indexOf(insns.get(provider + 6));
+        assertEquals(
+            Opcodes.DRETURN,
+            insns.get(provider + 6)
+                .getOpcode());
+        int resume = method.instructions.indexOf(replaceBranch.label);
+        assertTrue(resume > replacedReturn, "the not-replaced path must skip the ldc2_w/dreturn pair");
+        // The insert is all there is: no GOTO, no zero constant, no extra return.
+        assertEquals(0, countOpcode(method, Opcodes.GOTO));
+        assertEquals(0, countOpcode(method, Opcodes.DCONST_0), "the injected block must not return 0.0");
+        // Two stock returns plus the injected return; no other return moved.
+        assertEquals(3, countOpcode(method, Opcodes.DRETURN), "a stock return was lost or another was added");
+    }
+
+    @Test
+    void bothStockReturnsSurviveAndTheBranchAddsTheSameDouble() {
+        MethodNode before = method(worldUtil(false));
+        MethodNode after = method(
+            FlightGravityPatch.apply(worldUtil(false))
+                .bytes());
+        assertEquals(2, countDouble(before, 0.08d), "the fixture must carry both stock returns");
+        assertEquals(3, countDouble(after, 0.08d), "both stock 0.08d returns must survive, plus the injected one");
+        assertEquals(0, countOpcode(after, Opcodes.DCONST_0), "the injected branch must not return 0.0");
+    }
+
+    // ---- the resume point --------------------------------------------------
+
+    @Test
+    void aResumePointWithoutAFrameGetsOne() {
+        byte[] original = worldUtil(false);
+        int framesBefore = frameCount(method(original));
+        MethodNode patched = method(
+            FlightGravityPatch.apply(original)
+                .bytes());
+        assertEquals(framesBefore + 1, frameCount(patched), "the injected proceed label needs its own frame");
+        assertTrue(frameFollows(jumpAfterHook(patched).label), "the new proceed label must carry the frame");
+    }
+
+    @Test
+    void aResumePointWithAFrameReusesIt() {
+        byte[] original = worldUtil(true);
+        int framesBefore = frameCount(method(original));
+        assertTrue(framesBefore >= 2, "the fixture must carry a frame at the resume point");
+
+        FlightGravityPatch.Result result = FlightGravityPatch.apply(original);
+        assertEquals(FlightGravityPatch.State.PATCHED, result.state(), result.detail());
+        MethodNode patched = method(result.bytes());
+        assertEquals(framesBefore, frameCount(patched), "an existing frame must be reused, not duplicated");
+        assertTrue(frameFollows(jumpAfterHook(patched).label), "the branch must land on the existing frame");
+        // And the hook is there exactly once, on the same branch.
+        assertEquals(1, hookCalls(patched));
+        assertEquals(3, countDouble(patched, 0.08d), "two stock returns plus the injected one");
+    }
+
+    // ---- idempotence -------------------------------------------------------
+
+    @Test
+    void aSecondPassChangesNothing() {
+        byte[] once = FlightGravityPatch.apply(worldUtil(false))
+            .bytes();
+        FlightGravityPatch.Result twice = FlightGravityPatch.apply(once);
+        assertEquals(FlightGravityPatch.State.ALREADY_PATCHED, twice.state(), twice.detail());
+        assertSame(once, twice.bytes(), "an already patched class must come back untouched");
+        assertArrayEquals(once, twice.bytes());
+        assertEquals(0, twice.sites());
+        MethodNode method = method(once);
+        assertEquals(1, hookCalls(method), "the hook was duplicated");
+    }
+
+    // ---- refusal -----------------------------------------------------------
+
+    @Test
+    void aClassWithoutTheProviderTestIsRefused() {
+        byte[] other = worldUtilWithoutProviderTest();
+        FlightGravityPatch.Result result = FlightGravityPatch.apply(other);
+        assertEquals(FlightGravityPatch.State.UNEXPECTED_SHAPE, result.state());
+        assertSame(other, result.bytes(), "a refused class must come back untouched");
+        assertTrue(
+            result.detail()
+                .contains("instanceof"),
+            result.detail());
+    }
+
+    @Test
+    void aProviderTestWithoutAnIfeqIsRefused() {
+        byte[] other = worldUtilWithBareProviderTest();
+        FlightGravityPatch.Result result = FlightGravityPatch.apply(other);
+        assertEquals(FlightGravityPatch.State.UNEXPECTED_SHAPE, result.state());
+        assertSame(other, result.bytes());
+        assertTrue(
+            result.detail()
+                .contains("IFEQ"),
+            result.detail());
+    }
+
+    @Test
+    void aNonStaticMethodIsRefused() {
+        byte[] instanceMethod = worldUtil(false, false);
+        FlightGravityPatch.Result result = FlightGravityPatch.apply(instanceMethod);
+        assertEquals(FlightGravityPatch.State.UNEXPECTED_SHAPE, result.state(), result.detail());
+        assertSame(instanceMethod, result.bytes());
+        assertTrue(
+            result.detail()
+                .contains("static"),
+            result.detail());
+    }
+
+    @Test
+    void aClassWithTheWrongNameIsRefused() {
+        byte[] other = worldUtilInOtherClass();
+        FlightGravityPatch.Result result = FlightGravityPatch.apply(other);
+        assertEquals(FlightGravityPatch.State.UNEXPECTED_SHAPE, result.state());
+        assertSame(other, result.bytes());
+        assertTrue(
+            result.detail()
+                .contains(FlightGravityPatch.TARGET_INTERNAL_NAME),
+            result.detail());
+    }
+
+    @Test
+    void aMissingMethodIsRefused() {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(
+            Opcodes.V1_8,
+            Opcodes.ACC_PUBLIC,
+            FlightGravityPatch.TARGET_INTERNAL_NAME,
+            null,
+            "java/lang/Object",
+            null);
+        writer.visitEnd();
+        byte[] empty = writer.toByteArray();
+        FlightGravityPatch.Result result = FlightGravityPatch.apply(empty);
+        assertEquals(FlightGravityPatch.State.UNEXPECTED_SHAPE, result.state());
+        assertSame(empty, result.bytes());
+        assertTrue(
+            result.detail()
+                .contains(FlightGravityPatch.METHOD_NAME),
+            result.detail());
+    }
+
+    @Test
+    void emptyOrNullBytesAreRefused() {
+        assertEquals(
+            FlightGravityPatch.State.UNEXPECTED_SHAPE,
+            FlightGravityPatch.apply(null)
+                .state());
+        byte[] empty = new byte[0];
+        FlightGravityPatch.Result result = FlightGravityPatch.apply(empty);
+        assertEquals(FlightGravityPatch.State.UNEXPECTED_SHAPE, result.state());
+        assertSame(empty, result.bytes());
+    }
+
+    // ---- the real jar, when it is pointed at -------------------------------
+
+    @Test
+    void patchesTheRealGalacticraftBytesWhenTheJarIsAvailable() throws Exception {
+        String jar = System.getenv(REAL_JAR_ENV);
+        Assumptions.assumeTrue(
+            jar != null && Files.isRegularFile(Paths.get(jar)),
+            "set " + REAL_JAR_ENV + " to the GTNH Galacticraft jar to run the real-bytes checks");
+
+        byte[] real = readEntry(jar, FlightGravityPatch.TARGET_INTERNAL_NAME + ".class");
+        MethodNode before = method(real);
+        assertTrue(providerTestIndex(before) >= 0, "real bytes: no instanceof IGalacticraftWorldProvider");
+
+        FlightGravityPatch.Result result = FlightGravityPatch.apply(real);
+        assertEquals(FlightGravityPatch.State.PATCHED, result.state(), result.detail());
+        assertEquals(1, result.sites());
+
+        MethodNode after = method(result.bytes());
+        assertEquals(1, hookCalls(after), "real bytes: the hook call is missing");
+        int provider = providerTestIndex(after);
+        MethodInsnNode hook = (MethodInsnNode) realInsns(after).get(provider + 3);
+        assertEquals("overworldPull", hook.name, "real bytes: the hook must be the Overworld-pull predicate");
+        assertEquals(FlightGravityPatch.HOOK_NAME, hook.name);
+        // The check sits inside the Galacticraft branch, so every stock 0.08d return survives,
+        // and the injected branch adds one more of the same double.
+        assertEquals(
+            countDouble(before, 0.08d) + 1,
+            countDouble(after, 0.08d),
+            "real bytes: the injected 0.08d is missing, or a stock one was lost");
+        assertTrue(countDouble(after, 0.08d) > 1, "real bytes: the stock 0.08d returns are gone");
+        assertEquals(
+            countOpcode(before, Opcodes.DCONST_0),
+            countOpcode(after, Opcodes.DCONST_0),
+            "real bytes: no dconst_0 may be injected");
+        AbstractInsnNode taken = realInsns(after).get(provider + 5);
+        assertTrue(taken instanceof LdcInsnNode, "real bytes: the taken branch must load 0.08d");
+        assertEquals(
+            0,
+            Double.compare(0.08d, (Double) ((LdcInsnNode) taken).cst),
+            "real bytes: the taken branch must return 0.08d");
+
+        FlightGravityPatch.Result twice = FlightGravityPatch.apply(result.bytes());
+        assertEquals(FlightGravityPatch.State.ALREADY_PATCHED, twice.state());
+        assertArrayEquals(result.bytes(), twice.bytes(), "real bytes: a second pass rewrote a byte");
+    }
+
+    // ---- helpers: reading the built class ----------------------------------
+
+    private static ClassNode read(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        return node;
+    }
+
+    private static MethodNode method(byte[] bytes) {
+        for (MethodNode method : read(bytes).methods) {
+            if (FlightGravityPatch.METHOD_NAME.equals(method.name)
+                && FlightGravityPatch.METHOD_DESC.equals(method.desc)) {
+                return method;
+            }
+        }
+        throw new AssertionError("no " + FlightGravityPatch.METHOD_NAME + " in " + bytes.length + " bytes");
+    }
+
+    private static List<AbstractInsnNode> realInsns(MethodNode method) {
+        List<AbstractInsnNode> out = new ArrayList<AbstractInsnNode>();
+        for (AbstractInsnNode insn : method.instructions.toArray()) {
+            if (insn.getOpcode() >= 0) {
+                out.add(insn);
+            }
+        }
+        return out;
+    }
+
+    /** Index of the {@code instanceof IGalacticraftWorldProvider} in the real instructions. */
+    private static int providerTestIndex(MethodNode method) {
+        List<AbstractInsnNode> insns = realInsns(method);
+        for (int i = 0; i < insns.size(); i++) {
+            AbstractInsnNode insn = insns.get(i);
+            if (insn.getOpcode() == Opcodes.INSTANCEOF
+                && FlightGravityPatch.PROVIDER_INTERFACE.equals(((TypeInsnNode) insn).desc)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static JumpInsnNode jumpAfterHook(MethodNode method) {
+        int provider = providerTestIndex(method);
+        return (JumpInsnNode) realInsns(method).get(provider + 4);
+    }
+
+    /** True when a stack map frame sits at {@code label} and labels are the only nodes between. */
+    private static boolean frameFollows(LabelNode label) {
+        for (AbstractInsnNode node = label; node != null; node = node.getNext()) {
+            if (node instanceof FrameNode) {
+                return true;
+            }
+            if (node.getOpcode() >= 0) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private static int hookCalls(MethodNode method) {
+        int n = 0;
+        for (AbstractInsnNode insn : method.instructions.toArray()) {
+            if (insn.getOpcode() != Opcodes.INVOKESTATIC) {
+                continue;
+            }
+            MethodInsnNode call = (MethodInsnNode) insn;
+            if (FlightGravityPatch.HOOK_OWNER.equals(call.owner) && FlightGravityPatch.HOOK_NAME.equals(call.name)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static int frameCount(MethodNode method) {
+        int n = 0;
+        for (AbstractInsnNode insn : method.instructions.toArray()) {
+            if (insn instanceof FrameNode) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static int countOpcode(MethodNode method, int opcode) {
+        int n = 0;
+        for (AbstractInsnNode insn : method.instructions.toArray()) {
+            if (insn.getOpcode() == opcode) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static int countDouble(MethodNode method, double value) {
+        int n = 0;
+        for (AbstractInsnNode insn : method.instructions.toArray()) {
+            if (insn instanceof LdcInsnNode && ((LdcInsnNode) insn).cst instanceof Double) {
+                if (Double.compare((Double) ((LdcInsnNode) insn).cst, value) == 0) {
+                    n++;
+                }
+            }
+        }
+        return n;
+    }
+
+    // ---- helpers: the synthetic Galacticraft shape -------------------------
+
+    private static byte[] worldUtil(boolean frameAtResume) {
+        return worldUtil(frameAtResume, true);
+    }
+
+    /**
+     * The shipped method, reduced to the opening this patch keys on:
+     *
+     * <pre>
+     * aload_0 / getfield world / getfield provider / instanceof IGalacticraftWorldProvider
+     * ifeq &lt;tail&gt;            // not a Galacticraft dimension
+     * ldc2_w 0.08d           // the Galacticraft branch (really 0.08d - provider.getGravity())
+     * dreturn
+     * &lt;tail&gt;: ldc2_w 0.08d
+     * dreturn
+     * </pre>
+     *
+     * @param frameAtResume true to put an F_SAME frame at the resume point, as a future
+     *                      Galacticraft build might
+     * @param isStatic      false to build the same body as an instance method, which the
+     *                      patch must refuse
+     */
+    private static byte[] worldUtil(boolean frameAtResume, boolean isStatic) {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(
+            Opcodes.V1_8,
+            Opcodes.ACC_PUBLIC,
+            FlightGravityPatch.TARGET_INTERNAL_NAME,
+            null,
+            "java/lang/Object",
+            null);
+
+        int access = Opcodes.ACC_PUBLIC | (isStatic ? Opcodes.ACC_STATIC : 0);
+        MethodVisitor mv = writer
+            .visitMethod(access, FlightGravityPatch.METHOD_NAME, FlightGravityPatch.METHOD_DESC, null, null);
+        mv.visitCode();
+
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, ENTITY, "field_70170_p", "L" + WORLD + ";");
+        mv.visitFieldInsn(Opcodes.GETFIELD, WORLD, "field_73011_w", "L" + PROVIDER + ";");
+        mv.visitTypeInsn(Opcodes.INSTANCEOF, FlightGravityPatch.PROVIDER_INTERFACE);
+
+        Label resume = new Label();
+        Label tail = new Label();
+        mv.visitJumpInsn(Opcodes.IFEQ, tail);
+        mv.visitLabel(resume);
+        if (frameAtResume) {
+            mv.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
+        }
+        mv.visitLdcInsn(Double.valueOf(0.08d));
+        mv.visitInsn(Opcodes.DRETURN);
+
+        mv.visitLabel(tail);
+        mv.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
+        mv.visitLdcInsn(Double.valueOf(0.08d));
+        mv.visitInsn(Opcodes.DRETURN);
+        mv.visitMaxs(0, 1);
+        mv.visitEnd();
+
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** The same class with no provider test at all. */
+    private static byte[] worldUtilWithoutProviderTest() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(
+            Opcodes.V1_8,
+            Opcodes.ACC_PUBLIC,
+            FlightGravityPatch.TARGET_INTERNAL_NAME,
+            null,
+            "java/lang/Object",
+            null);
+        MethodVisitor mv = writer.visitMethod(
+            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+            FlightGravityPatch.METHOD_NAME,
+            FlightGravityPatch.METHOD_DESC,
+            null,
+            null);
+        mv.visitCode();
+        mv.visitLdcInsn(Double.valueOf(0.08d));
+        mv.visitInsn(Opcodes.DRETURN);
+        mv.visitMaxs(0, 1);
+        mv.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** The provider test is there but nothing branches on it, so the site cannot be found. */
+    private static byte[] worldUtilWithBareProviderTest() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(
+            Opcodes.V1_8,
+            Opcodes.ACC_PUBLIC,
+            FlightGravityPatch.TARGET_INTERNAL_NAME,
+            null,
+            "java/lang/Object",
+            null);
+        MethodVisitor mv = writer.visitMethod(
+            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+            FlightGravityPatch.METHOD_NAME,
+            FlightGravityPatch.METHOD_DESC,
+            null,
+            null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, ENTITY, "field_70170_p", "L" + WORLD + ";");
+        mv.visitFieldInsn(Opcodes.GETFIELD, WORLD, "field_73011_w", "L" + PROVIDER + ";");
+        mv.visitTypeInsn(Opcodes.INSTANCEOF, FlightGravityPatch.PROVIDER_INTERFACE);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitLdcInsn(Double.valueOf(0.08d));
+        mv.visitInsn(Opcodes.DRETURN);
+        mv.visitMaxs(0, 1);
+        mv.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** The right method on the wrong class. */
+    private static byte[] worldUtilInOtherClass() {
+        byte[] right = worldUtil(false);
+        ClassNode node = read(right);
+        node.name = "micdoodle8/mods/galacticraft/core/util/OtherUtil";
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        node.accept(writer);
+        return writer.toByteArray();
+    }
+
+    private static byte[] readEntry(String jar, String entry) throws Exception {
+        try (ZipFile zip = new ZipFile(jar)) {
+            assertNotNull(zip.getEntry(entry), jar + " has no " + entry);
+            InputStream in = zip.getInputStream(zip.getEntry(entry));
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+            return out.toByteArray();
+        }
+    }
+}

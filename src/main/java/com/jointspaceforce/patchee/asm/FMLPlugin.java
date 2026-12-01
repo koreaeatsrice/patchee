@@ -14,7 +14,7 @@ import cpw.mods.fml.relauncher.IFMLLoadingPlugin;
  * class loader.
  *
  * <p>
- * Seven tweaks have to change another mod's class bytes while those bytes load,
+ * Nine tweaks have to change another mod's class bytes while those bytes load,
  * which is a coremod's job: the F7 light overlay rewrites NEI's comparison
  * constants on the client, TeamChunkCap clamps ServerUtilities' team chunk
  * limits on the server, FinalCastleBreak
@@ -24,7 +24,11 @@ import cpw.mods.fml.relauncher.IFMLLoadingPlugin;
  * keeps a standing player from counting as flying, GraviSuiteFlight adds only
  * the shift+space hold and the ground guard
  * to GraviSuite's Advanced Jetpack (which the Advanced Nano Chestplate inherits,
- * leaving its stock 0.2 hover clamps alone), HandshakeModList observes FML's
+ * leaving its stock 0.2 hover clamps alone), FlightGravityCancel drops
+ * Galacticraft's planet pull while hover mode or creative flight holds a player
+ * off the ground (the Overworld, Nether and End take the provider branch that
+ * skips it), BootsJumpBoostHoverSuppress zeroes Thaumcraft's Boots of the
+ * Traveler jump impulse while hover mode is on, HandshakeModList observes FML's
  * client mod-list
  * handshake step so the Super Tank fix only clears debuffs for clients that run
  * Patchee, and GtppFishTrap replaces GT++
@@ -57,6 +61,8 @@ public class FMLPlugin implements IFMLLoadingPlugin {
             "com.jointspaceforce.patchee.asm.FishTrapShiftClickTransformer",
             "com.jointspaceforce.patchee.asm.ChestplateFlightTransformer",
             "com.jointspaceforce.patchee.asm.GraviSuiteFlightTransformer",
+            "com.jointspaceforce.patchee.asm.FlightGravityTransformer",
+            "com.jointspaceforce.patchee.asm.BootsJumpBoostTransformer",
             "com.jointspaceforce.patchee.asm.HandshakeModListTransformer" };
     }
 
