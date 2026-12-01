@@ -18,9 +18,9 @@ import net.minecraft.entity.player.EntityPlayer;
  * It answers true only when the entity is a player, is off the ground, and has
  * flight engaged: hover mode on in the chest slot, or creative flight. The patched
  * method then subtracts the Overworld pull {@value FlightGravity#STOCK_GRAVITY}
- * instead of the planet pull. That is the same double the stock path returns, so one
- * tick of engaged flight evolves exactly as it does at home. Null-safe, and a
- * {@link Throwable} answers {@code false}, which leaves the planet pull in place.
+ * instead of the planet pull, which is the same double the stock path subtracts in
+ * that tick. Null-safe, and a {@link Throwable} answers {@code false}, which leaves
+ * the planet pull in place.
  */
 public final class FlightGravityHooks {
 
@@ -34,7 +34,7 @@ public final class FlightGravityHooks {
             }
             EntityPlayer player = (EntityPlayer) entity;
             return FlightGravity
-                .replaces(!player.onGround, HoverStateHooks.isActive(player) || player.capabilities.isFlying);
+                .replacesFor(player.onGround, HoverStateHooks.isActive(player), player.capabilities.isFlying);
         } catch (Throwable broken) {
             return false;
         }

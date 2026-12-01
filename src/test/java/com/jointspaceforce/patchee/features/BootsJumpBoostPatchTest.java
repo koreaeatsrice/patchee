@@ -8,14 +8,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.zip.ZipFile;
 
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -52,6 +58,8 @@ import org.objectweb.asm.tree.VarInsnNode;
  * <li>the player is reached through the field the class itself used, and a field of
  * any other type is refused;</li>
  * <li>idempotence, and refusal of every other shape;</li>
+ * <li>the patched bytes still pass the JVM verifier, loaded with the stubs the patched method
+ * needs;</li>
  * <li>optionally, against the real jar when {@code PATCHEE_TC_JAR} is set.</li>
  * </ul>
  */
@@ -278,6 +286,40 @@ class BootsJumpBoostPatchTest {
         assertSame(empty, result.bytes());
     }
 
+    // ---- the patched bytes still verify ------------------------------------
+
+    @Test
+    void patchedBytesPassTheJvmVerifier(@TempDir Path dir) throws Exception {
+        byte[] patched = BootsJumpBoostPatch.apply(handler(BootsJumpBoostPatch.TARGET_INTERNAL_NAME, Shape.EVENT))
+            .bytes();
+        // Thaumcraft and the game are not on the test classpath, so the event, the living
+        // entity, the player and the injected hook are stubbed next to the patched class. The
+        // JVM then verifies the real patched bytes: the copied getfield, the checkcast and the
+        // double the hook returns. StubFirstLoader resolves the stubs before the parent class
+        // loader, so the patched method and its stubs share one set of types.
+        writeClass(dir, EVENT, jumpEventStub());
+        writeClass(dir, LIVING, livingStub());
+        writeClass(dir, PLAYER, playerStub());
+        writeClass(dir, BootsJumpBoostPatch.HOOK_OWNER, hookStub());
+        writeClass(dir, BootsJumpBoostPatch.TARGET_INTERNAL_NAME, patched);
+
+        List<String> stubs = Arrays.asList(EVENT, LIVING, PLAYER, BootsJumpBoostPatch.HOOK_OWNER);
+        try (URLClassLoader loader = new StubFirstLoader(
+            new URL[] { dir.toUri()
+                .toURL() },
+            getClass().getClassLoader(),
+            stubs)) {
+            Class<?> loaded = Class.forName(BootsJumpBoostPatch.TARGET_INTERNAL_NAME.replace('/', '.'), true, loader);
+            // Linking verifies every method of the class.
+            loaded.getDeclaredConstructor()
+                .newInstance();
+            Method method = loaded.getDeclaredMethod(
+                BootsJumpBoostPatch.METHOD_NAME,
+                Class.forName(EVENT.replace('/', '.'), false, loader));
+            assertEquals(void.class, method.getReturnType());
+        }
+    }
+
     // ---- the real jar, when it is pointed at -------------------------------
 
     @Test
@@ -473,6 +515,105 @@ class BootsJumpBoostPatchTest {
 
         writer.visitEnd();
         return writer.toByteArray();
+    }
+
+    // ---- helpers: the stubs the verifier test writes -----------------------
+
+    private static void writeDefaultConstructor(ClassWriter writer, String superName) {
+        MethodVisitor init = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, superName, "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+    }
+
+    /** The jump event, with the one field the handler reads. */
+    private static byte[] jumpEventStub() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, EVENT, null, "java/lang/Object", null);
+        writer.visitField(Opcodes.ACC_PUBLIC, EVENT_FIELD, "L" + LIVING + ";", null, null)
+            .visitEnd();
+        writeDefaultConstructor(writer, "java/lang/Object");
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** The living entity, with vanilla's vertical motion field. */
+    private static byte[] livingStub() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, LIVING, null, "java/lang/Object", null);
+        writer.visitField(Opcodes.ACC_PUBLIC, BootsJumpBoostPatch.MOTION_Y_FIELD, "D", null, null)
+            .visitEnd();
+        writeDefaultConstructor(writer, "java/lang/Object");
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** The player the hook call casts to. */
+    private static byte[] playerStub() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, PLAYER, null, LIVING, null);
+        writeDefaultConstructor(writer, LIVING);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** The injected hook, with the exact name and descriptor the patch calls. */
+    private static byte[] hookStub() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, BootsJumpBoostPatch.HOOK_OWNER, null, "java/lang/Object", null);
+        MethodVisitor hook = writer.visitMethod(
+            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+            BootsJumpBoostPatch.HOOK_NAME,
+            BootsJumpBoostPatch.HOOK_DESC,
+            null,
+            null);
+        hook.visitCode();
+        hook.visitInsn(Opcodes.DCONST_0);
+        hook.visitInsn(Opcodes.DRETURN);
+        hook.visitMaxs(0, 0);
+        hook.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static void writeClass(Path dir, String internalName, byte[] bytes) throws Exception {
+        Path file = dir.resolve(internalName + ".class");
+        Files.createDirectories(file.getParent());
+        Files.write(file, bytes);
+    }
+
+    /**
+     * A {@link URLClassLoader} that resolves the listed names from its own URLs before asking
+     * the parent, so the stubs win over the dev classpath's own copies of the game classes.
+     */
+    private static final class StubFirstLoader extends URLClassLoader {
+
+        private final List<String> stubs;
+
+        StubFirstLoader(URL[] urls, ClassLoader parent, List<String> stubs) {
+            super(urls, parent);
+            this.stubs = stubs;
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            synchronized (getClassLoadingLock(name)) {
+                Class<?> loaded = findLoadedClass(name);
+                if (loaded == null && stubs.contains(name)) {
+                    loaded = findClass(name);
+                }
+                if (loaded == null) {
+                    loaded = super.loadClass(name, false);
+                }
+                if (resolve) {
+                    resolveClass(loaded);
+                }
+                return loaded;
+            }
+        }
     }
 
     private static byte[] readEntry(String jar, String entry) throws Exception {

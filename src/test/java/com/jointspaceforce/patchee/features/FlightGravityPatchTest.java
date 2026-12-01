@@ -8,14 +8,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.zip.ZipFile;
 
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
@@ -55,7 +62,11 @@ import org.objectweb.asm.tree.VarInsnNode;
  * <li>the resume point is handled both when it already carries a stack map frame and
  * when it does not (the real class does not);</li>
  * <li>idempotence, and refusal of every other shape;</li>
- * <li>optionally, against the real jar when {@code PATCHEE_GC_JAR} is set.</li>
+ * <li>the patched bytes still pass the JVM verifier (the injected frame), loaded with the
+ * stubs the patched method needs;</li>
+ * <li>optionally, against the real jar when {@code PATCHEE_GC_JAR} is set: the provider
+ * {@code ifeq} still lands on the stock {@code IAntiGrav} test, the method gains exactly one
+ * frame, and a second pass returns the same bytes.</li>
  * </ul>
  */
 class FlightGravityPatchTest {
@@ -66,6 +77,9 @@ class FlightGravityPatchTest {
     private static final String ENTITY = "net/minecraft/entity/Entity";
     private static final String WORLD = "net/minecraft/world/World";
     private static final String PROVIDER = "net/minecraft/world/WorldProvider";
+
+    /** The stock anti-grav test the provider branch jumps to at offset 244. */
+    private static final String ANTI_GRAV = "micdoodle8/mods/galacticraft/api/entity/IAntiGrav";
 
     /** The five instructions the patch inserts, plus the provider test's own ifeq. */
     private static final int INSERTED_INSTRUCTIONS = 5;
@@ -298,6 +312,42 @@ class FlightGravityPatchTest {
         assertSame(empty, result.bytes());
     }
 
+    // ---- the patched bytes still verify ------------------------------------
+
+    @Test
+    void patchedBytesPassTheJvmVerifier(@TempDir Path dir) throws Exception {
+        byte[] patched = FlightGravityPatch.apply(worldUtil(false))
+            .bytes();
+        // Galacticraft and the game are not on the test classpath, so every type the patched
+        // method mentions is stubbed next to it: the JVM then verifies the real patched bytes,
+        // the injected full-frame proceed label included. URLClassLoader asks the parent first,
+        // so the stubbed names are also resolved child first by StubFirstLoader.
+        writeClass(dir, ENTITY, entityStub());
+        writeClass(dir, WORLD, worldStub());
+        writeClass(dir, PROVIDER, worldProviderStub());
+        writeClass(dir, FlightGravityPatch.PROVIDER_INTERFACE, providerInterfaceStub());
+        writeClass(dir, FlightGravityPatch.HOOK_OWNER, hookStub());
+        writeClass(dir, FlightGravityPatch.TARGET_INTERNAL_NAME, patched);
+
+        List<String> stubs = Arrays
+            .asList(ENTITY, WORLD, PROVIDER, FlightGravityPatch.PROVIDER_INTERFACE, FlightGravityPatch.HOOK_OWNER);
+        try (URLClassLoader loader = new StubFirstLoader(
+            new URL[] { dir.toUri()
+                .toURL() },
+            getClass().getClassLoader(),
+            stubs)) {
+            Class<?> loaded = Class.forName(FlightGravityPatch.TARGET_INTERNAL_NAME.replace('/', '.'), true, loader);
+            // Linking verifies every method of the class, the patched frame included.
+            loaded.getDeclaredConstructor()
+                .newInstance();
+            Method method = loaded.getDeclaredMethod(
+                FlightGravityPatch.METHOD_NAME,
+                Class.forName(ENTITY.replace('/', '.'), false, loader));
+            assertEquals(double.class, method.getReturnType());
+            assertTrue(Modifier.isStatic(method.getModifiers()), "the patched method must stay static");
+        }
+    }
+
     // ---- the real jar, when it is pointed at -------------------------------
 
     @Test
@@ -309,18 +359,75 @@ class FlightGravityPatchTest {
 
         byte[] real = readEntry(jar, FlightGravityPatch.TARGET_INTERNAL_NAME + ".class");
         MethodNode before = method(real);
-        assertTrue(providerTestIndex(before) >= 0, "real bytes: no instanceof IGalacticraftWorldProvider");
+        int providerBefore = providerTestIndex(before);
+        assertTrue(providerBefore >= 0, "real bytes: no instanceof IGalacticraftWorldProvider");
+        JumpInsnNode stockBranch = (JumpInsnNode) realInsns(before).get(providerBefore + 1);
+        assertEquals(Opcodes.IFEQ, stockBranch.getOpcode(), "real bytes: no ifeq after the provider test");
+        assertStockAntiGravPath(stockBranch.label);
+        // The stock branch skips the whole Galacticraft body to reach offset 244.
+        int stockDistance = distanceToTarget(before, stockBranch);
+        assertTrue(
+            stockDistance > INSERTED_INSTRUCTIONS,
+            "real bytes: the provider ifeq does not skip the Galacticraft body");
+        int framesBefore = frameCount(before);
 
         FlightGravityPatch.Result result = FlightGravityPatch.apply(real);
         assertEquals(FlightGravityPatch.State.PATCHED, result.state(), result.detail());
         assertEquals(1, result.sites());
 
         MethodNode after = method(result.bytes());
-        assertEquals(1, hookCalls(after), "real bytes: the hook call is missing");
+        List<AbstractInsnNode> insns = realInsns(after);
         int provider = providerTestIndex(after);
-        MethodInsnNode hook = (MethodInsnNode) realInsns(after).get(provider + 3);
-        assertEquals("overworldPull", hook.name, "real bytes: the hook must be the Overworld-pull predicate");
-        assertEquals(FlightGravityPatch.HOOK_NAME, hook.name);
+        assertEquals(1, hookCalls(after), "real bytes: the hook call is missing");
+
+        // The hook call is the first thing the provider ifeq's fall-through does.
+        assertEquals(
+            Opcodes.IFEQ,
+            insns.get(provider + 1)
+                .getOpcode(),
+            "real bytes: no ifeq before the hook");
+        VarInsnNode self = (VarInsnNode) insns.get(provider + 2);
+        assertEquals(Opcodes.ALOAD, self.getOpcode(), "real bytes: the hook must be the first thing after the ifeq");
+        assertEquals(0, self.var, "real bytes: the entity is local 0 of a static method");
+        MethodInsnNode hook = (MethodInsnNode) insns.get(provider + 3);
+        assertEquals(Opcodes.INVOKESTATIC, hook.getOpcode());
+        assertEquals(FlightGravityPatch.HOOK_OWNER, hook.owner);
+        assertEquals(
+            FlightGravityPatch.HOOK_NAME,
+            hook.name,
+            "real bytes: the hook must be the Overworld-pull predicate");
+        assertEquals(FlightGravityPatch.HOOK_DESC, hook.desc);
+
+        // The inserted return loads the stock double and returns it.
+        assertEquals(
+            Opcodes.IFEQ,
+            insns.get(provider + 4)
+                .getOpcode(),
+            "real bytes: the hook must be followed by ifeq");
+        AbstractInsnNode taken = insns.get(provider + 5);
+        assertTrue(taken instanceof LdcInsnNode, "real bytes: the taken branch must load 0.08d");
+        assertEquals(
+            0,
+            Double.compare(0.08d, (Double) ((LdcInsnNode) taken).cst),
+            "real bytes: the taken branch must return 0.08d");
+        assertEquals(
+            Opcodes.DRETURN,
+            insns.get(provider + 6)
+                .getOpcode(),
+            "real bytes: the insert must return");
+
+        // The provider ifeq was not retargeted: it still lands on the stock anti-grav test,
+        // whose failing path still returns 0.08d on the non-Galacticraft route, and it still
+        // skips the whole Galacticraft body past the inserted block.
+        JumpInsnNode patchedBranch = (JumpInsnNode) insns.get(provider + 1);
+        assertStockAntiGravPath(patchedBranch.label);
+        assertTrue(
+            distanceToTarget(after, patchedBranch) >= stockDistance,
+            "real bytes: the provider ifeq now lands inside the inserted block");
+
+        // Exactly one new frame: the inserted proceed label. The stock frames stay as they are.
+        assertEquals(framesBefore + 1, frameCount(after), "real bytes: the method must gain exactly one frame");
+
         // The check sits inside the Galacticraft branch, so every stock 0.08d return survives,
         // and the injected branch adds one more of the same double.
         assertEquals(
@@ -332,12 +439,6 @@ class FlightGravityPatchTest {
             countOpcode(before, Opcodes.DCONST_0),
             countOpcode(after, Opcodes.DCONST_0),
             "real bytes: no dconst_0 may be injected");
-        AbstractInsnNode taken = realInsns(after).get(provider + 5);
-        assertTrue(taken instanceof LdcInsnNode, "real bytes: the taken branch must load 0.08d");
-        assertEquals(
-            0,
-            Double.compare(0.08d, (Double) ((LdcInsnNode) taken).cst),
-            "real bytes: the taken branch must return 0.08d");
 
         FlightGravityPatch.Result twice = FlightGravityPatch.apply(result.bytes());
         assertEquals(FlightGravityPatch.State.ALREADY_PATCHED, twice.state());
@@ -388,6 +489,44 @@ class FlightGravityPatchTest {
     private static JumpInsnNode jumpAfterHook(MethodNode method) {
         int provider = providerTestIndex(method);
         return (JumpInsnNode) realInsns(method).get(provider + 4);
+    }
+
+    /** The next instruction that is more than a label, line number or frame. */
+    private static AbstractInsnNode nextReal(AbstractInsnNode insn) {
+        AbstractInsnNode cursor = insn;
+        while (cursor != null && cursor.getOpcode() < 0) {
+            cursor = cursor.getNext();
+        }
+        return cursor;
+    }
+
+    /** How many instruction nodes separate a branch from its target label. */
+    private static int distanceToTarget(MethodNode method, JumpInsnNode branch) {
+        return method.instructions.indexOf(branch.label) - method.instructions.indexOf(branch);
+    }
+
+    /**
+     * The stock landing of the provider {@code ifeq}: {@code aload_0},
+     * {@code instanceof IAntiGrav}, {@code ifeq <tail>}, and a tail that loads {@code 0.08d} and
+     * returns it. A retargeted branch fails here.
+     */
+    private static void assertStockAntiGravPath(LabelNode label) {
+        AbstractInsnNode first = nextReal(label);
+        assertNotNull(first, "no instruction at the provider branch target");
+        assertEquals(Opcodes.ALOAD, first.getOpcode(), "the provider ifeq must land on the anti-grav test");
+        assertEquals(0, ((VarInsnNode) first).var, "the anti-grav test reads local 0");
+        AbstractInsnNode second = nextReal(first.getNext());
+        assertEquals(Opcodes.INSTANCEOF, second.getOpcode(), "the anti-grav test must be an instanceof");
+        assertEquals(ANTI_GRAV, ((TypeInsnNode) second).desc, "the provider ifeq was retargeted");
+        AbstractInsnNode third = nextReal(second.getNext());
+        assertEquals(Opcodes.IFEQ, third.getOpcode(), "the anti-grav test must branch on the tail");
+        AbstractInsnNode tail = nextReal(((JumpInsnNode) third).label);
+        assertTrue(tail instanceof LdcInsnNode, "the non-Galacticraft tail must load a literal");
+        assertEquals(
+            0,
+            Double.compare(0.08d, (Double) ((LdcInsnNode) tail).cst),
+            "the non-Galacticraft tail must return the stock 0.08d");
+        assertEquals(Opcodes.DRETURN, nextReal(tail.getNext()).getOpcode(), "the tail must return");
     }
 
     /** True when a stack map frame sits at {@code label} and labels are the only nodes between. */
@@ -481,6 +620,7 @@ class FlightGravityPatchTest {
             null,
             "java/lang/Object",
             null);
+        writeDefaultConstructor(writer);
 
         int access = Opcodes.ACC_PUBLIC | (isStatic ? Opcodes.ACC_STATIC : 0);
         MethodVisitor mv = writer
@@ -576,6 +716,121 @@ class FlightGravityPatchTest {
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         return writer.toByteArray();
+    }
+
+    // ---- helpers: the stubs the verifier test writes -----------------------
+
+    private static void writeDefaultConstructor(ClassWriter writer) {
+        MethodVisitor init = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+    }
+
+    /** {@code net.minecraft.entity.Entity}, with the one field the patched method reads. */
+    private static byte[] entityStub() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, ENTITY, null, "java/lang/Object", null);
+        writer.visitField(Opcodes.ACC_PUBLIC, "field_70170_p", "L" + WORLD + ";", null, null)
+            .visitEnd();
+        writeDefaultConstructor(writer);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** {@code net.minecraft.world.World}, with the provider field the patched method reads. */
+    private static byte[] worldStub() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, WORLD, null, "java/lang/Object", null);
+        writer.visitField(Opcodes.ACC_PUBLIC, "field_73011_w", "L" + PROVIDER + ";", null, null)
+            .visitEnd();
+        writeDefaultConstructor(writer);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** {@code net.minecraft.world.WorldProvider}. */
+    private static byte[] worldProviderStub() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, PROVIDER, null, "java/lang/Object", null);
+        writeDefaultConstructor(writer);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** The Galacticraft marker interface the provider test is an {@code instanceof} of. */
+    private static byte[] providerInterfaceStub() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(
+            Opcodes.V1_8,
+            Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT,
+            FlightGravityPatch.PROVIDER_INTERFACE,
+            null,
+            "java/lang/Object",
+            null);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** The injected hook, with the exact name and descriptor the patch calls. */
+    private static byte[] hookStub() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, FlightGravityPatch.HOOK_OWNER, null, "java/lang/Object", null);
+        MethodVisitor hook = writer.visitMethod(
+            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+            FlightGravityPatch.HOOK_NAME,
+            FlightGravityPatch.HOOK_DESC,
+            null,
+            null);
+        hook.visitCode();
+        hook.visitInsn(Opcodes.ICONST_0);
+        hook.visitInsn(Opcodes.IRETURN);
+        hook.visitMaxs(0, 0);
+        hook.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static void writeClass(Path dir, String internalName, byte[] bytes) throws Exception {
+        Path file = dir.resolve(internalName + ".class");
+        Files.createDirectories(file.getParent());
+        Files.write(file, bytes);
+    }
+
+    /**
+     * A {@link URLClassLoader} that resolves the listed names from its own URLs before asking
+     * the parent. The dev classpath carries its own {@code net.minecraft} classes, and the
+     * verifier test needs one consistent set of types: the patched class, its stubs and the
+     * hook stub must all see the same stubbed {@code Entity}.
+     */
+    private static final class StubFirstLoader extends URLClassLoader {
+
+        private final List<String> stubs;
+
+        StubFirstLoader(URL[] urls, ClassLoader parent, List<String> stubs) {
+            super(urls, parent);
+            this.stubs = stubs;
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            synchronized (getClassLoadingLock(name)) {
+                Class<?> loaded = findLoadedClass(name);
+                if (loaded == null && stubs.contains(name)) {
+                    loaded = findClass(name);
+                }
+                if (loaded == null) {
+                    loaded = super.loadClass(name, false);
+                }
+                if (resolve) {
+                    resolveClass(loaded);
+                }
+                return loaded;
+            }
+        }
     }
 
     private static byte[] readEntry(String jar, String entry) throws Exception {

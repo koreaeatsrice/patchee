@@ -49,12 +49,16 @@ public final class BootsJumpBoostHoverSuppressFeature implements Feature {
 
     @Override
     public String description() {
-        return "Feature: Thaumcraft's Boots of the Traveler add 0.275 to the player's vertical motion on every jump. "
-            + "While a hover mode is on, that jump impulse is 0.0, so jumping does not lift a held hover. true = "
-            + "the impulse is 0.0 during hover mode and unchanged otherwise. Step height, forward push, jump factor "
-            + "and fall-distance trim are untouched either way. false = Thaumcraft's own impulse (the stock "
-            + "behaviour). Walking, plain jetpack flight with hover off and non-hover GraviSuite flight keep the "
-            + "boost. Applied while the class loads, on both sides.";
+        return "Feature: Thaumcraft's Boots of the Traveler add 0.275 to motionY on a jump "
+            + "(EventHandlerEntity.playerJumps), and jump() only runs while the player is on the ground, so while "
+            + "hover mode is on every ground jump loses that impulse. With hover off — plain jetpack flight with "
+            + "hover off, non-hover GraviSuite flight and walking with hover off included — the value stays "
+            + "0.2750000059604645, bit-identical. Step height, the forward push (0.055 on the ground, 0.0125 in "
+            + "water), the jump factors 0.05 and 0.03 and the fall-distance trim of 0.25 are untouched either way. "
+            + "LivingJumpEvent is raised on both sides and the client runs it for the local player too, so the "
+            + "handler is patched on both sides. true = the impulse is 0.0 during hover mode. false = Thaumcraft's "
+            + "own impulse (the stock behaviour). Hover state is read from the chestplate's own NBT key, so an item "
+            + "that stores its mode under another key is not covered.";
     }
 
     @Override
@@ -99,9 +103,10 @@ public final class BootsJumpBoostHoverSuppressFeature implements Feature {
             }
             ctx.log()
                 .info(
-                    "[BootsJumpBoostHoverSuppress] armed — the Boots of the Traveler jump impulse (0.275) is 0.0 while "
-                        + "hover mode is on; step height, forward push, jump factor and fall-distance trim are "
-                        + "untouched");
+                    "[BootsJumpBoostHoverSuppress] armed — the Boots of the Traveler 0.275 jump impulse is 0.0 while "
+                        + "hover mode is on (jump() only runs on the ground, so every ground jump loses it); step "
+                        + "height, forward push, jump factors and the fall-distance trim are untouched, and with "
+                        + "hover off the impulse stays 0.2750000059604645");
             return Outcome.APPLIED;
         };
     }

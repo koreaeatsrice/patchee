@@ -52,14 +52,30 @@ import org.objectweb.asm.tree.VarInsnNode;
  * </pre>
  *
  * <p>
- * The literal returned there is the same {@code 0.08d} the stock path returns, which
- * is the point: while the player is off the ground with flight engaged the planet
- * pull is replaced by the Overworld pull, so one tick of engaged flight evolves
- * exactly as it does at home — same clamp, same post-thrust decay, same {@code -0.03}
- * hover re-trigger. Returning {@code 0.0} was rejected: it removes the pull instead
- * of restoring the Overworld's, so after a hover climb the stored {@code motionY}
- * decays only by vanilla's {@code 0.98} factor and the player floats upward for about
- * thirty ticks — a drift the Overworld does not have.
+ * The literal returned there is the same {@code 0.08d} the stock path returns, so in a tick
+ * where the hover clamp fires the subtracted pull matches the Overworld's and the player is
+ * displaced by the same amount in both worlds. The measured order is: the chestplate writes
+ * {@code motionY}, {@code moveEntity} consumes it, then the pull is subtracted and
+ * {@code motionY} is scaled by {@code 0.98}. What differs between worlds is the value stored
+ * at the end of the tick, which is the value the next tick reads.
+ *
+ * <p>
+ * With the pack's Hodgepodge hover fix (no-key hover target {@code 0.0} in
+ * {@code useJetpack}) the Overworld holds {@code 0.0} at the end of every tick while the Moon
+ * alternates {@code 0.0} / {@code -0.0176}; that alternation is the sink the owner reports.
+ * With stock IC2 ({@code -0.025}) both worlds end at {@code -0.025} and the difference shows
+ * in the sneak ramp and in the release decay.
+ *
+ * <p>
+ * Returning {@code 0.0} was rejected: the {@code -0.03} hover re-trigger never opens,
+ * {@code motionY} then decays only by the {@code 0.98} factor, and the player rises about five
+ * blocks and holds that altitude.
+ *
+ * <p>
+ * Creative flight needs nothing from this patch: {@code EntityPlayer.moveEntityWithHeading}
+ * saves {@code motionY}, calls super and restores {@code saved * 0.6}, so the {@code isFlying}
+ * clause in the hook is defensive. While the replacement is in force the early return also
+ * skips the {@code IArmorGravity} armor loop below this branch.
  *
  * <p>
  * The Overworld, the Nether and the End take the {@code ifeq}, jump past the insert and

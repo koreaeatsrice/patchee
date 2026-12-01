@@ -3,6 +3,7 @@ package com.jointspaceforce.patchee.features;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Which chestplate class stores a hover flag, and under which NBT key.
@@ -114,5 +115,19 @@ public final class HoverState {
             }
         }
         return null;
+    }
+
+    /**
+     * The whole hover-mode decision, minus the Minecraft glue: the NBT key for this class
+     * hierarchy, and that key's flag. {@link HoverStateHooks} passes the item's class names in
+     * walk order and a reader for the item's NBT tag. Pure, so a hierarchy with no known class
+     * answers {@code false} and never asks {@code flag}.
+     *
+     * @param hierarchy the item class and its superclasses, in walk order
+     * @param flag      reads one NBT boolean by key
+     */
+    public static boolean active(List<String> hierarchy, Predicate<String> flag) {
+        String key = hoverKeyForHierarchy(hierarchy);
+        return key != null && flag.test(key);
     }
 }

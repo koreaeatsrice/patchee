@@ -1,6 +1,7 @@
 package com.jointspaceforce.patchee.features;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -14,23 +15,27 @@ import net.minecraft.nbt.NBTTagCompound;
  *
  * <p>
  * It runs inside the entity tick, so it does nothing but read the chest slot
- * ({@code getCurrentArmor(2)}), resolve the NBT key for that item class through
- * {@link HoverState#hoverKeyForHierarchy(List)} and read one boolean. The class
- * walk is cached per item class in a {@link ConcurrentHashMap}, so the superclass
- * chain is visited once per item class, not once per tick.
+ * ({@code getCurrentArmor(CHEST_SLOT)}, index 2 of {@code inventory.armorInventory}), collect
+ * that item's class names and hand them to
+ * {@link HoverState#active(List, java.util.function.Predicate)} with a reader for the item's
+ * NBT tag. The decision itself lives in {@link HoverState}, so it is unit-tested without a
+ * game. The class walk is cached per item class in a {@link ConcurrentHashMap}, so the
+ * superclass chain is visited once per item class, not once per tick.
  *
  * <p>
- * Every path is null-safe and a {@link Throwable} answers {@code false}: an
- * unreadable item is treated as "not hovering", which leaves the stock behaviour
- * in place.
+ * Every path is null-safe and a {@link Throwable} answers {@code false}: an unreadable item is
+ * treated as "not hovering", which leaves the stock behaviour in place.
  */
 public final class HoverStateHooks {
 
-    /** Answers per item class: the NBT key, or {@link #NONE} when the class is not a hover item. */
-    private static final ConcurrentHashMap<Class<?>, String> KEYS = new ConcurrentHashMap<Class<?>, String>();
+    /**
+     * The chest slot in 1.7.10 {@code EntityPlayer.getCurrentArmor(int)}, which reads
+     * {@code inventory.armorInventory[index]}: 0 boots, 1 leggings, 2 chestplate, 3 helmet.
+     */
+    public static final int CHEST_SLOT = 2;
 
-    /** A {@link ConcurrentHashMap} holds no nulls, so "no key" is the empty string. */
-    private static final String NONE = "";
+    /** Answers per item class: the class names in walk order, the item class first. */
+    private static final ConcurrentHashMap<Class<?>, List<String>> HIERARCHIES = new ConcurrentHashMap<Class<?>, List<String>>();
 
     private HoverStateHooks() {}
 
@@ -43,29 +48,28 @@ public final class HoverStateHooks {
             if (player == null) {
                 return false;
             }
-            ItemStack chest = player.getCurrentArmor(2);
+            ItemStack chest = player.getCurrentArmor(CHEST_SLOT);
             if (chest == null) {
                 return false;
             }
-            String key = keyFor(chest);
-            if (NONE.equals(key)) {
+            NBTTagCompound tag = chest.getTagCompound();
+            if (tag == null) {
                 return false;
             }
-            NBTTagCompound tag = chest.getTagCompound();
-            return tag != null && tag.getBoolean(key);
+            return HoverState.active(classHierarchy(chest), key -> tag.getBoolean(key));
         } catch (Throwable broken) {
             return false;
         }
     }
 
-    /** The cached NBT key for the stack's item class, or {@link #NONE}. */
-    private static String keyFor(ItemStack stack) {
+    /** The stack's item class and its superclasses, in walk order, cached per item class. */
+    private static List<String> classHierarchy(ItemStack stack) {
         if (stack.getItem() == null) {
-            return NONE;
+            return Collections.emptyList();
         }
         Class<?> itemClass = stack.getItem()
             .getClass();
-        String cached = KEYS.get(itemClass);
+        List<String> cached = HIERARCHIES.get(itemClass);
         if (cached != null) {
             return cached;
         }
@@ -73,9 +77,8 @@ public final class HoverStateHooks {
         for (Class<?> type = itemClass; type != null && type != Object.class; type = type.getSuperclass()) {
             names.add(type.getName());
         }
-        String key = HoverState.hoverKeyForHierarchy(names);
-        String stored = key == null ? NONE : key;
-        KEYS.put(itemClass, stored);
+        List<String> stored = Collections.unmodifiableList(names);
+        HIERARCHIES.put(itemClass, stored);
         return stored;
     }
 }

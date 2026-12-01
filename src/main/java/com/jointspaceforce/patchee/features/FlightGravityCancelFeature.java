@@ -51,18 +51,21 @@ public final class FlightGravityCancelFeature implements Feature {
 
     @Override
     public String description() {
-        return "Feature: in a Galacticraft dimension Galacticraft subtracts its own planet pull after the suit has "
-            + "written motionY, so a held hover sinks: the Moon pulls 0.018, the orbit 0.005, the Overworld pulls "
+        return "Feature: Galacticraft's mixin replaces vanilla's motionY -= 0.08 in moveEntityWithHeading with "
+            + "motionY -= WorldUtil.getGravityForEntity(this), so the pull is 0.062 on the Moon (0.018 taken off), "
+            + "0.075 in orbit (0.005) and the Overworld's "
             + FlightGravity.STOCK_GRAVITY
-            + ". While the player is off the ground with a hover-mode chestplate (IC2 Quantum or Jetpack, GraviSuite "
-            + "GraviChestPlate levitation or Advanced Jetpack hover) or with creative flight on, the planet pull is "
-            + "replaced by the Overworld pull, "
+            + " in the Overworld (unchanged). While the player is off the ground with a hover-mode chestplate (IC2 "
+            + "Quantum or Jetpack, GraviSuite GraviChestPlate levitation or Advanced Jetpack hover) or creative "
+            + "flight on, the pull is replaced by the Overworld's "
             + FlightGravity.STOCK_GRAVITY
-            + ", so the suit flies exactly as it does in the Overworld. The Overworld, the Nether, the End, walking "
-            + "and falling without hover are untouched: the check sits inside Galacticraft's provider branch. true = "
-            + "the planet pull is replaced during engaged flight; on the ground it is unchanged, so walking and "
-            + "jumping are the same. false = Galacticraft's own pull (the stock behaviour). Applied while the class "
-            + "loads, on both sides.";
+            + " and the IArmorGravity armor loop is skipped, so the stored motionY the next tick reads matches the "
+            + "Overworld's; 0.0 was rejected because motionY would then decay only by 0.98 and the player would "
+            + "rise about five blocks and hold altitude. Creative flight and levitation already restore motionY*0.6, "
+            + "so that clause is defensive. The Overworld, the Nether, the End, walking and falling without hover "
+            + "are untouched: the check sits inside Galacticraft's provider branch. true = the pull is replaced "
+            + "during engaged flight; on the ground it is unchanged. false = Galacticraft's own pull "
+            + "(the stock behaviour). Applied while the class loads, on both sides.";
     }
 
     @Override
@@ -107,10 +110,10 @@ public final class FlightGravityCancelFeature implements Feature {
             }
             ctx.log()
                 .info(
-                    "[FlightGravityCancel] armed — in a Galacticraft dimension the planet pull is replaced by the "
-                        + "Overworld pull (0.08) while the player is off the ground with a hover-mode chestplate or "
-                        + "creative flight on; the Moon pulls 0.018 and the orbit 0.005; the Overworld, Nether and "
-                        + "End are untouched");
+                    "[FlightGravityCancel] armed — in a Galacticraft dimension the pull is replaced by the "
+                        + "Overworld's 0.08 while the player is off the ground with a hover-mode chestplate or "
+                        + "creative flight on, and the IArmorGravity armor loop is skipped; the Moon pull (0.062, "
+                        + "0.018 taken off) and the orbit pull (0.075, 0.005) are left as stock on the ground");
             return Outcome.APPLIED;
         };
     }

@@ -1,11 +1,16 @@
 package com.jointspaceforce.patchee.features;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
+import java.util.function.Predicate;
 
 import org.junit.jupiter.api.Test;
 
@@ -110,5 +115,75 @@ class HoverStateTest {
         assertNull(HoverState.hoverKeyForHierarchy(Arrays.asList("com.example.A", "com.example.B")));
         assertNull(HoverState.hoverKeyForHierarchy(Collections.<String>emptyList()));
         assertNull(HoverState.hoverKeyForHierarchy(null));
+    }
+
+    // ---- the whole decision, with the NBT read replaced by a recorder -------
+
+    @Test
+    void activeAsksForTheKeyOfAKnownClassAndReturnsItsFlag() {
+        Recorder flag = new Recorder(true);
+        assertTrue(HoverState.active(Collections.singletonList(HoverState.IC2_JETPACK), flag));
+        assertEquals(Collections.singletonList("hoverMode"), flag.asked, "the predicate must see the resolved key");
+    }
+
+    @Test
+    void activeIsFalseWhenTheFlagIsFalse() {
+        Recorder flag = new Recorder(false);
+        assertFalse(HoverState.active(Collections.singletonList(HoverState.IC2_JETPACK), flag));
+        assertEquals(Collections.singletonList("hoverMode"), flag.asked, "a known class is still asked");
+    }
+
+    @Test
+    void activeIsFalseForAnUnknownClassAndNeverAsks() {
+        Recorder flag = new Recorder(true);
+        assertFalse(
+            HoverState.active(Collections.singletonList("com.example.SomeChestplate"), flag),
+            "an unknown class cannot be hovering");
+        assertTrue(flag.asked.isEmpty(), "an unknown class must not be asked: " + flag.asked);
+        assertFalse(HoverState.active(Arrays.asList("com.example.A", "com.example.B"), flag));
+        assertTrue(flag.asked.isEmpty(), "no unknown class may be asked: " + flag.asked);
+    }
+
+    @Test
+    void activeIsFalseForAnEmptyHierarchy() {
+        Recorder flag = new Recorder(true);
+        assertFalse(HoverState.active(Collections.<String>emptyList(), flag));
+        assertFalse(HoverState.active(null, flag), "a null hierarchy is not hovering");
+        assertTrue(flag.asked.isEmpty(), "an empty hierarchy must not be asked: " + flag.asked);
+    }
+
+    @Test
+    void activeWalksToASuperclassHit() {
+        Recorder flag = new Recorder(true);
+        assertTrue(
+            HoverState.active(Arrays.asList("some.mod.CustomChest", HoverState.IC2_JETPACK), flag),
+            "the superclass key decides when the item class itself is unknown");
+        assertEquals(
+            Collections.singletonList("hoverMode"),
+            flag.asked,
+            "a superclass hit must ask the same key the record reads");
+    }
+
+    @Test
+    void theChestSlotIsTheChestplateSlot() {
+        // 1.7.10 getCurrentArmor(2) reads inventory.armorInventory[2]: 0 boots, 1 leggings, 2 chest.
+        assertEquals(2, HoverStateHooks.CHEST_SLOT);
+    }
+
+    /** Answers the flag and records every key it was asked for. */
+    private static final class Recorder implements Predicate<String> {
+
+        private final List<String> asked = new ArrayList<String>();
+        private final boolean answer;
+
+        Recorder(boolean answer) {
+            this.answer = answer;
+        }
+
+        @Override
+        public boolean test(String key) {
+            asked.add(key);
+            return answer;
+        }
     }
 }

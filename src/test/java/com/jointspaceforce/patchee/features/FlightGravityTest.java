@@ -28,6 +28,34 @@ class FlightGravityTest {
     }
 
     @Test
+    void replacesForCoversAllEightInputCombinations() {
+        // Airborne: hover, creative flight or both replace the pull; nothing engaged does not.
+        assertFalse(FlightGravity.replacesFor(false, false, false), "airborne, no flight");
+        assertTrue(FlightGravity.replacesFor(false, true, false), "airborne, hover on");
+        assertTrue(FlightGravity.replacesFor(false, false, true), "airborne, creative flight");
+        assertTrue(FlightGravity.replacesFor(false, true, true), "airborne, hover and creative flight");
+        // Grounded: never, whatever the flight flags say, so walking and jumping are unchanged.
+        assertFalse(FlightGravity.replacesFor(true, false, false), "grounded, no flight");
+        assertFalse(FlightGravity.replacesFor(true, true, false), "grounded, hover on");
+        assertFalse(FlightGravity.replacesFor(true, false, true), "grounded, creative flight");
+        assertFalse(FlightGravity.replacesFor(true, true, true), "grounded, hover and creative flight");
+    }
+
+    @Test
+    void replacesForIsTheSameRuleAsReplaces() {
+        for (boolean onGround : new boolean[] { true, false }) {
+            for (boolean hover : new boolean[] { true, false }) {
+                for (boolean flying : new boolean[] { true, false }) {
+                    assertEquals(
+                        FlightGravity.replaces(!onGround, hover || flying),
+                        FlightGravity.replacesFor(onGround, hover, flying),
+                        "the three-boolean form must agree with the two-boolean rule");
+                }
+            }
+        }
+    }
+
+    @Test
     void aReplacedPullIsTheOverworldPull() {
         assertEquals(0, Double.compare(0.08d, FlightGravity.gravityFor(0.08d, true)));
         assertEquals(0, Double.compare(0.08d, FlightGravity.gravityFor(0.018d, true)));
@@ -76,5 +104,21 @@ class FlightGravityTest {
     @Test
     void theTwoFlightSwitchesAreDifferentKeys() {
         assertNotEquals(FlightGravity.KEY, BootsJumpBoost.KEY);
+    }
+
+    @Test
+    void theBootsBoostIsUnchangedByTheFlightRule() {
+        // This change moved only the planet pull; the boots rule still zeroes its own impulse
+        // while hover mode is on and returns Thaumcraft's exact double when it is off.
+        assertEquals(0, Double.compare((double) 0.275f, BootsJumpBoost.STOCK_BOOST));
+        assertEquals(0, Double.compare(0.0d, BootsJumpBoost.boost(true)), "hover on must mute the impulse");
+        assertEquals(
+            0,
+            Double.compare(BootsJumpBoost.STOCK_BOOST, BootsJumpBoost.boost(false)),
+            "hover off must add Thaumcraft's own double");
+        assertNotEquals(
+            Double.doubleToRawLongBits(FlightGravity.STOCK_GRAVITY),
+            Double.doubleToRawLongBits(BootsJumpBoost.STOCK_BOOST),
+            "the planet pull and the boots impulse are different numbers");
     }
 }
