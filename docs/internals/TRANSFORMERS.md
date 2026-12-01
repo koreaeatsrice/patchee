@@ -1,6 +1,6 @@
 # Bytecode transformers
 
-For an implementer changing `asm/` or adding a class-load patch. It covers the coremod entry, the seven transformers,
+For an implementer changing `asm/` or adding a class-load patch. It covers the coremod entry, the nine transformers,
 the contract every one follows, and the class-load-order rules that decide what a transformer can know. The runtime
 pipeline is [PIPELINE.md](PIPELINE.md); the 1.7.10 name rules are [../ops/GTNH-INTERNALS.md](../ops/GTNH-INTERNALS.md).
 
@@ -9,18 +9,18 @@ pipeline is [PIPELINE.md](PIPELINE.md); the 1.7.10 name rules are [../ops/GTNH-I
 `asm/FMLPlugin.java` is the `IFMLLoadingPlugin`. It:
 
 - declares `@IFMLLoadingPlugin.MCVersion("1.7.10")` and
-  `@IFMLLoadingPlugin.TransformerExclusions({ "com.jointspaceforce.patchee." })` (`FMLPlugin.java:47-48`), so
+  `@IFMLLoadingPlugin.TransformerExclusions({ "com.jointspaceforce.patchee." })` (`FMLPlugin.java:52-53`), so
   Patchee's own classes never pass through its transformers;
-- returns seven class names from `getASMTransformerClass()` (`FMLPlugin.java:52-60`);
+- returns nine class names from `getASMTransformerClass()` (`FMLPlugin.java:57-66`);
 - returns `null` from `getModContainerClass()`, `getSetupClass()` and `getAccessTransformerClass()`
-  (`FMLPlugin.java:63-65`, `68-70`, `94-96`);
-- runs `PollutionPreload.run(gameDirectory)` from `injectData` (`FMLPlugin.java:73-91`).
+  (`FMLPlugin.java:70-72`, `75-77`, `101-103`);
+- runs `PollutionPreload.run(gameDirectory)` from `injectData` (`FMLPlugin.java:80-98`).
 
 There is no coremod config file. Each transformer rejects every class except its target with a string comparison.
 The built jar declares the entry in its manifest as `FMLCorePlugin: com.jointspaceforce.patchee.asm.FMLPlugin`,
 written by the GTNH build from `coreModClass` in `gradle.properties`.
 
-## The seven
+## The nine
 
 | Transformer | Target | Patch class | Sites | Change |
 |---|---|---|---|---|
@@ -31,6 +31,8 @@ written by the GTNH build from `coreModClass` in `gradle.properties`.
 | `GraviSuiteFlightTransformer` | `gravisuite.ItemAdvancedJetPack` | `features/GraviSuiteFlightPatch` | `SITE_COUNT = 1` (`GraviSuiteFlightPatch.java:269`) | The same three flight edits for GraviSuite's jetpack. |
 | `HandshakeModListTransformer` | `cpw.mods.fml.common.network.handshake.FMLHandshakeServerState$2` | `features/HandshakeModListPatch` | one call site, the `accept` entry | Inserts `ALOAD 1 / ALOAD 2 / INVOKESTATIC SuperTankHandshake.observe` before the method's first instruction. Frames kept; `COMPUTE_MAXS`. |
 | `FishTrapShiftClickTransformer` | `gtPlusPlus.core.container.ContainerFishTrap` | `features/FishTrapShiftClick` | one method, `func_82846_b` / `transferStackInSlot` | Replaces the whole method body with a call to the Patchee hook; GT++'s original body never calls `Container.mergeItemStack`, so it is a no-op for movement. Config-gated at class load by `enableGtppFishTrap`. |
+| `FlightGravityTransformer` | `micdoodle8.mods.galacticraft.core.util.WorldUtil` | `features/FlightGravityPatch` | `SITE_COUNT = 1` | Replaces the pull `getGravityForEntity(Entity)` returns with the Overworld's `0.08` while the player is off the ground with hover flight engaged. One `ALOAD 0 / INVOKESTATIC / IFEQ` insert after the provider test's `ifeq`, returning `0.08` on the taken path; the Overworld, Nether and End jump past it. Switch: `enableFlightGravityCancel`. |
+| `BootsJumpBoostTransformer` | `thaumcraft.common.lib.events.EventHandlerEntity` | `features/BootsJumpBoostPatch` | `SITE_COUNT = 1` | Swaps the `0.2750000059604645d` added to `motionY` in `playerJumps(LivingJumpEvent)` for a hook call that answers `0.0` while hover mode is on and the literal otherwise. Switch: `enableBootsJumpBoostHoverSuppress`. |
 
 `GraviSuiteFlightTransformer` has no `Feature` class. It reads the three chestplate switches through
 `ChestplateFlightSettings.current()` (`GraviSuiteFlightTransformer.java:74-85`), so the three registered
@@ -75,7 +77,10 @@ Every transformer follows the shape in `LightOverlayTransformer.java:53-117` and
 
 A transformer never adds, removes or renames a method. `LightOverlay` changes operands only. `TeamChunkCap` injects
 three instructions per return site and leaves the class's own frames alone. `FinalCastleBreak` re-points calls.
-`ChestplateFlight` and `GraviSuiteFlight` replace or append stores and add one guarded branch.
+`ChestplateFlight` and `GraviSuiteFlight` replace or append stores and add one guarded branch. `FlightGravity`
+inserts one hook call and one conditional return after the provider `ifeq`, and adds exactly one `F_SAME` stack map
+frame. The insert sits after the `ifeq`, so the branch skips it; the branch target instruction is unchanged and only
+its byte offset moves. `BootsJumpBoost` swaps one literal for a call.
 
 ## What a transformer cannot know
 
