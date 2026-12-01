@@ -126,16 +126,19 @@ To publish: open the draft, confirm one plain jar and the notes, and press **Pub
 
 Two failures need a manual step.
 
-**The tag already exists.** A re-cut of the same version needs the tag gone. With the tag in place the next run
-sees no commits since it and exits 1 with `no commits since the last tag — nothing to release`. The failure surfaces
-at `git tag -a` on the runner, not at the push: the checkout already carries the remote tag.
+**The tag already exists.** A re-cut of the same version needs the tag gone. With the tag in place the re-dispatch
+stops in the **Run Release Engine** step with the engine's own `no commits since the last tag — nothing to release`
+refusal and exit 1, because the checkout already carries the remote tag: no release commit is made and no tag is
+created. The tag must be deleted before a re-cut.
 
 **`main` moved.** `release.py` runs the push with `check=True`, so a rejected `main` ref fails `prepare` and
 `build-release` never runs. The damage is a stray tag; nothing is published.
 
-Recovery for either: delete the draft release if one exists (`gh release delete <tag> --yes`), delete the tag
-locally and on origin (`git tag -d <tag>`, `git push origin :refs/tags/<tag>`), confirm it is gone with
-`git ls-remote --tags origin <tag>`, then dispatch the workflow again from current `main`.
+Recovery for either: delete the draft release if one exists (`gh release delete <tag> --yes`), delete the tag if it
+exists locally and on origin (`git tag -d <tag>`, `git push origin :refs/tags/<tag>`), confirm it is gone with
+`git ls-remote --tags origin <tag>`, then dispatch the workflow again from current `main`. If the `main` push was
+rejected the tag may never have landed, and deleting a tag that is not there errors; check with `git ls-remote`
+first.
 
 Re-cutting after `chore(release): v1.10.5` is already on `main` re-inserts the same version into `CHANGELOG.md`.
 Prefer a fresh patch version if that commit has already landed.
@@ -145,6 +148,8 @@ Prefer a fresh patch version if that commit has already landed.
 1. `main` is green: the latest `ci.yml` run, all three jobs.
 2. `docs/FEATURES.md`, `docs/SETTINGS.md` and the README bullet describe what ships.
 3. Preview if you want: `python3 .github/scripts/release.py --bump auto --dry-run --repo koreaeatsrice/patchee`.
+   On a branch this prints one line per commit since the tag; on `main` after the squash it prints one line in
+   total, the squash subject.
 4. Run the **Release** workflow with the bump type and `dry_run = false`.
 5. Inspect the draft: one plain `patchee-<version>.jar`, the right tag, the expected notes.
 6. Publish. Delete any earlier wrong draft.

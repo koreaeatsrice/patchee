@@ -11,7 +11,16 @@ not build on the server. The file name includes the version, and the release pag
 
 ## The live folder
 
-The live `mods/` folder holds four Patchee files, all `amp:amp 644`, inside a folder owned `amp:amp`:
+The folder is `/AMP/Minecraft/mods` inside the GTNH server's container, `AMP_GTNH`. The container runs as the `amp`
+user and owns everything under that path, so the steps below run inside the container through `podman exec` as
+`amp`, not on the host as root. Open a shell and stay in `mods/`:
+
+```sh
+podman exec -it -u amp AMP_GTNH bash
+cd /AMP/Minecraft/mods
+```
+
+It holds four Patchee files, all `amp:amp 644`:
 
 - `patchee-v1.10.1.jar.bak-uriel-20261130`
 - `patchee-v1.10.2.jar.bak-uriel-20261130`
@@ -22,26 +31,32 @@ Two live `.jar` files carry the same modid. That is not a clean state, and the i
 
 ## Install
 
-1. Download the published `patchee-v1.10.5.jar` from the release asset.
-2. Compare its sha256 and its byte size with the asset digest and the asset size. Stop if either differs.
-3. Rename **both** live jars in place, deleting nothing:
+1. Download the published `patchee-v1.10.5.jar` from the release asset on the host, then copy it into the container:
+   `podman cp patchee-v1.10.5.jar AMP_GTNH:/AMP/Minecraft/mods/`.
+2. Compare its sha256 and its byte size with the asset digest and the asset size. Stop if either differs. The release
+   page shows only the size; the sha256 comes from `gh release view v1.10.5 --json assets`, which prints each asset's
+   digest and size.
+3. In the container shell, rename **both** live jars in place, deleting nothing:
 
    ```sh
-   mv mods/patchee-v1.10.3.jar mods/patchee-v1.10.3.jar.bak-<date>
-   mv mods/patchee-v1.10.4.jar mods/patchee-v1.10.4.jar.bak-<date>
+   cd /AMP/Minecraft/mods
+   mv patchee-v1.10.3.jar patchee-v1.10.3.jar.bak-<date>
+   mv patchee-v1.10.4.jar patchee-v1.10.4.jar.bak-<date>
    ```
 
-4. Copy the new jar in and set the owner and the mode, because the copy runs as root:
+4. Set the owner and the mode on the copied jar. `podman cp` writes it as root, so the owner is set from a root
+   exec inside the container; the mode keeps it readable to `amp`:
 
    ```sh
-   cp patchee-v1.10.5.jar mods/
-   chown amp:amp mods/patchee-v1.10.5.jar && chmod 644 mods/patchee-v1.10.5.jar
+   podman exec -u root AMP_GTNH chown amp:amp /AMP/Minecraft/mods/patchee-v1.10.5.jar
+   chmod 644 patchee-v1.10.5.jar
    ```
 
-5. Check before the boot: `ls -l mods/patchee*.jar` must print exactly one live `.jar` plus the backups.
+5. Check before the boot: `ls -l patchee*.jar` must print exactly one live jar, the new one. The backups do not
+   match that glob, so one line is the pass; to see them too, run `ls -l patchee*`.
 6. The server may keep running while the file is copied. The new jar loads on the next boot, and when that boot
    happens is the owner's decision, not this step's.
-7. After that boot, in `logs/fml-server-latest.log`:
+7. After that boot, in `/AMP/Minecraft/logs/fml-server-latest.log`:
    - require `Examining patchee-v1.10.5.jar to load`;
    - require no line containing `Duplicate mod found`;
    - check the mod list line reports `patchee(Patchee:v1.10.5)`.
@@ -68,7 +83,7 @@ The `.jar.bak-<date>` rename is the convention here because the name no longer e
 
 ## After the boot
 
-Read `logs/fml-server-latest.log`:
+Read `/AMP/Minecraft/logs/fml-server-latest.log`:
 
 - the banner names the version: `[patchee] Patchee <version> — enabled=...`;
 - the arm lines for the mods you run;
