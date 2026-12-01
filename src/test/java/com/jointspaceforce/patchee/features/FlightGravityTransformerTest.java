@@ -112,8 +112,12 @@ class FlightGravityTransformerTest {
         assertTrue(FlightGravity.patched(), "the shipped class must answer patched");
         assertFalse(FlightGravity.refused());
 
+        // A fresh boot line over the already-patched bytes: the flag must come back, not just the bytes.
+        FlightGravity.resetForTest();
         byte[] again = new FlightGravityTransformer().transform(TARGET, TARGET, patched);
         assertArrayEquals(patched, again, "the shipped class: a second pass must be byte-identical");
+        assertTrue(FlightGravity.patched(), "the shipped class: a second pass must still answer patched");
+        assertFalse(FlightGravity.refused(), "the shipped class: a second pass is not a refusal");
     }
 
     // --- helpers -----------------------------------------------------------

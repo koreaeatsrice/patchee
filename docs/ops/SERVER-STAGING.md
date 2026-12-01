@@ -15,8 +15,9 @@ on the server. The file name includes the version, and the release page is the o
 2. Stop the server. Patchee loads at boot; a reload does not pick up a new jar.
 3. Keep the jar being replaced. The convention used with this project is to move the old `mods/patchee-*.jar` into
    `mods/backup/`.
-4. Put exactly one `patchee-<version>.jar` in `mods/`. If two Patchee jars are present, FML sees the same modid
-   twice and aborts the boot. Delete the older one.
+4. Leave exactly one `patchee-<version>.jar` in `mods/`. Two Patchee jars do not stop the boot: FML logs
+   `Duplicate mod found` and loads one of them by file name, so the server can run an older version than the jar
+   you just installed without saying so. Move the older one out.
 5. Start the server.
 
 ## After the boot
@@ -66,7 +67,8 @@ A rollback does **not** undo:
 
 ## What not to do
 
-- Do not drop a second Patchee jar in `mods/` "just in case". The boot aborts.
+- Do not drop a second Patchee jar in `mods/` "just in case". FML logs `Duplicate mod found` and loads one of the
+  two, and the banner's version line is the only place that says which. Keep one.
 - Do not edit a released jar, and do not patch a third-party jar on disk.
 - Do not restart the server as part of a docs or feature PR. Staging is a separate operation.
 - Do not copy a `-dev` jar to a production server.

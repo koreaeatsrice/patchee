@@ -117,8 +117,12 @@ class BootsJumpBoostTransformerTest {
         assertTrue(BootsJumpBoost.patched(), "the shipped class must answer patched");
         assertFalse(BootsJumpBoost.refused());
 
+        // A fresh boot line over the already-patched bytes: the flag must come back, not just the bytes.
+        BootsJumpBoost.resetForTest();
         byte[] again = new BootsJumpBoostTransformer().transform(TARGET, TARGET, patched);
         assertArrayEquals(patched, again, "the shipped class: a second pass must be byte-identical");
+        assertTrue(BootsJumpBoost.patched(), "the shipped class: a second pass must still answer patched");
+        assertFalse(BootsJumpBoost.refused(), "the shipped class: a second pass is not a refusal");
     }
 
     // --- helpers -----------------------------------------------------------

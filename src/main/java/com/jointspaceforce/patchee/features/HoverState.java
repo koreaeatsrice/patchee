@@ -10,9 +10,9 @@ import java.util.function.Predicate;
  *
  * <p>
  * Five items can hold a player in the air, and each one records the state its own
- * way. The keys below are read from the shipped classes; the two GraviSuite keys
- * are the ones gravisuiteneo mixes into the same classes, which leaves them
- * unchanged:
+ * way. The keys below are read from the shipped classes. gravisuiteneo leaves
+ * both GraviSuite keys alone — its mixins touch other members of the same classes
+ * — so the superclass walk covers its classes unchanged:
  *
  * <table>
  * <caption>hover state by class</caption>
