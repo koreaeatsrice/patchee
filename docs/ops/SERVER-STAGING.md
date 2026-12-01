@@ -11,11 +11,13 @@ not build on the server. The file name includes the version, and the release pag
 
 ## The live folder
 
-The folder is `/AMP/Minecraft/mods` inside the GTNH server's container, `AMP_GTNH`. The container runs as the `amp`
-user and owns everything under that path, so the steps below run inside the container through `podman exec` as
-`amp`, not on the host as root. Open a shell and stay in `mods/`:
+The folder is `/AMP/Minecraft/mods` inside the GTNH server's container, `AMP_GTNH`. The container is rootless and
+runs as the `amp` user, so root's podman cannot see it: run from a root login, the first command fails with
+`Error: no container with name or ID "AMP_GTNH" found`. Run these steps as the host user `amp` — `su - amp` — and
+then open a shell in the container through `podman exec` as `amp`, not as host root. Stay in `mods/`:
 
 ```sh
+su - amp
 podman exec -it -u amp AMP_GTNH bash
 cd /AMP/Minecraft/mods
 ```
@@ -34,8 +36,8 @@ Two live `.jar` files carry the same modid. That is not a clean state, and the i
 1. Download the published `patchee-v1.10.5.jar` from the release asset on the host, then copy it into the container:
    `podman cp patchee-v1.10.5.jar AMP_GTNH:/AMP/Minecraft/mods/`.
 2. Compare its sha256 and its byte size with the asset digest and the asset size. Stop if either differs. The release
-   page shows only the size; the sha256 comes from `gh release view v1.10.5 --json assets`, which prints each asset's
-   digest and size.
+   page shows both next to the asset — `sha256:6f66251b…` and `273 KB` on the v1.10.4 page — and
+   `gh release view v1.10.5 --json assets` prints both.
 3. In the container shell, rename **both** live jars in place, deleting nothing:
 
    ```sh
@@ -59,9 +61,14 @@ Two live `.jar` files carry the same modid. That is not a clean state, and the i
 7. After that boot, in `/AMP/Minecraft/logs/fml-server-latest.log`:
    - require `Examining patchee-v1.10.5.jar to load`;
    - require no line containing `Duplicate mod found`;
-   - check the mod list line reports `patchee(Patchee:v1.10.5)`.
+   - check the mod list line reports `patchee(Patchee:v1.10.5)`;
+   - require the two fixes to have armed, one line each:
+     `[FlightGravityCancel] patched micdoodle8.mods.galacticraft.core.util.WorldUtil` and
+     `[BootsJumpBoostHoverSuppress] patched thaumcraft.common.lib.events.EventHandlerEntity`. Without them the log
+     cannot tell "patched" from `WorldUtil has not loaded yet this boot`, which is what the feature prints when the
+     class has not loaded this boot.
 
-`logs/latest.log` is day-rotated and may not carry these DEBUG lines.
+`logs/latest.log` is day-rotated and may not carry these lines; `Examining ... to load` is an INFO line.
 
 ### Why exactly one jar
 
