@@ -84,8 +84,9 @@ git tag -a vX.Y.Z -m "Release vX.Y.Z"
 git push origin HEAD:main --tags
 ```
 
-The push goes to `main` and includes the tag. `main` is unprotected, so the ref is normally accepted, but the push
-is two ref updates, not one transaction. The release commit is `chore(release): ...`, which the next release files
+The push goes to `main` and includes the tag. `main` is unprotected, so the ref is normally accepted. The push is two
+ref updates, not one transaction: if the `main` update is rejected, the tag can still land, but `prepare` fails on
+the failed push and nothing is built. The release commit is `chore(release): ...`, which the next release files
 under Maintenance & CI.
 
 ## The workflow
@@ -123,16 +124,21 @@ To publish: open the draft, confirm one plain jar and the notes, and press **Pub
 
 ## When a run fails
 
-Two failures need a manual step. Both come from `git push origin HEAD:main --tags`, which is not atomic.
+Two failures need a manual step.
 
 **The tag already exists.** A re-cut of the same version needs the tag gone. With the tag in place the next run
-sees no commits since it and exits 1 with `no commits since the last tag — nothing to release`. Delete the draft
-release for that version (`gh release delete <tag> --yes`), delete the tag locally and on origin
-(`git tag -d <tag>`, `git push origin :refs/tags/<tag>`), then dispatch the workflow again.
+sees no commits since it and exits 1 with `no commits since the last tag — nothing to release`. The failure surfaces
+at `git tag -a` on the runner, not at the push: the checkout already carries the remote tag.
 
-**`main` moved.** If the `main` ref is rejected, the tag can still land. `build-release` would then build a commit
-that is not on `main`. Check with `git ls-remote --tags origin <tag>`; delete a stray tag as above, dispatch again
-from current `main`, and check again that no tag exists for the version you are cutting.
+**`main` moved.** `release.py` runs the push with `check=True`, so a rejected `main` ref fails `prepare` and
+`build-release` never runs. The damage is a stray tag; nothing is published.
+
+Recovery for either: delete the draft release if one exists (`gh release delete <tag> --yes`), delete the tag
+locally and on origin (`git tag -d <tag>`, `git push origin :refs/tags/<tag>`), confirm it is gone with
+`git ls-remote --tags origin <tag>`, then dispatch the workflow again from current `main`.
+
+Re-cutting after `chore(release): v1.10.5` is already on `main` re-inserts the same version into `CHANGELOG.md`.
+Prefer a fresh patch version if that commit has already landed.
 
 ## Checklist
 

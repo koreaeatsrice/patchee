@@ -78,8 +78,9 @@ Every transformer follows the shape in `LightOverlayTransformer.java:53-117` and
 A transformer never adds, removes or renames a method. `LightOverlay` changes operands only. `TeamChunkCap` injects
 three instructions per return site and leaves the class's own frames alone. `FinalCastleBreak` re-points calls.
 `ChestplateFlight` and `GraviSuiteFlight` replace or append stores and add one guarded branch. `FlightGravity`
-inserts one hook call and one conditional return after the provider `ifeq`, re-points that `ifeq` past the insert,
-and adds exactly one `F_SAME` stack map frame; `BootsJumpBoost` swaps one literal for a call.
+inserts one hook call and one conditional return after the provider `ifeq`, and adds exactly one `F_SAME` stack map
+frame. The insert sits after the `ifeq`, so the branch skips it; the branch target instruction is unchanged and only
+its byte offset moves. `BootsJumpBoost` swaps one literal for a call.
 
 ## What a transformer cannot know
 

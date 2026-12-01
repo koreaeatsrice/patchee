@@ -6,35 +6,69 @@ post-install check and the rollback. The release itself is [RELEASING.md](RELEAS
 
 ## The artifact
 
-Take the plain `patchee-<version>.jar` from the published GitHub release. Do not use the `-dev` jar and do not build
-on the server. The file name includes the version, and the release page is the only source.
+Take the plain `patchee-<version>.jar` from the published GitHub release asset. Do not use the `-dev` jar and do
+not build on the server. The file name includes the version, and the release page is the only source.
+
+## The live folder
+
+The live `mods/` folder holds four Patchee files, all `amp:amp 644`, inside a folder owned `amp:amp`:
+
+- `patchee-v1.10.1.jar.bak-uriel-20261130`
+- `patchee-v1.10.2.jar.bak-uriel-20261130`
+- `patchee-v1.10.3.jar`
+- `patchee-v1.10.4.jar`
+
+Two live `.jar` files carry the same modid. That is not a clean state, and the install below repairs it.
 
 ## Install
 
-1. Download the jar.
-2. Stop the server. Patchee loads at boot; a reload does not pick up a new jar.
-3. Keep the jar being replaced by renaming it in place: `mv mods/patchee-<old>.jar mods/patchee-<old>.jar.bak-<date>`.
-   The `.jar.bak-*` suffix is the convention here because FML does not load such a file. A `mods/backup/` folder
-   does not work: FML walks the subfolders of `mods/`, so a `.jar` parked there is still examined.
-4. Copy the new jar in: `cp patchee-<version>.jar mods/`. The copy runs as root on this box, so give the file the
-   owner and mode the folder uses: `chown amp:amp mods/patchee-<version>.jar` and
-   `chmod 644 mods/patchee-<version>.jar`.
-5. Check before starting: `ls -l mods/patchee*.jar` must print exactly one live `.jar` plus the `.bak-*` files.
-6. Start the server.
+1. Download the published `patchee-v1.10.5.jar` from the release asset.
+2. Compare its sha256 and its byte size with the asset digest and the asset size. Stop if either differs.
+3. Rename **both** live jars in place, deleting nothing:
+
+   ```sh
+   mv mods/patchee-v1.10.3.jar mods/patchee-v1.10.3.jar.bak-<date>
+   mv mods/patchee-v1.10.4.jar mods/patchee-v1.10.4.jar.bak-<date>
+   ```
+
+4. Copy the new jar in and set the owner and the mode, because the copy runs as root:
+
+   ```sh
+   cp patchee-v1.10.5.jar mods/
+   chown amp:amp mods/patchee-v1.10.5.jar && chmod 644 mods/patchee-v1.10.5.jar
+   ```
+
+5. Check before the boot: `ls -l mods/patchee*.jar` must print exactly one live `.jar` plus the backups.
+6. The server may keep running while the file is copied. The new jar loads on the next boot, and when that boot
+   happens is the owner's decision, not this step's.
+7. After that boot, in `logs/fml-server-latest.log`:
+   - require `Examining patchee-v1.10.5.jar to load`;
+   - require no line containing `Duplicate mod found`;
+   - check the mod list line reports `patchee(Patchee:v1.10.5)`.
+
+`logs/latest.log` is day-rotated and may not carry these DEBUG lines.
 
 ### Why exactly one jar
 
-Plain FML aborts the boot on a duplicate modid: `Loader.identifyDuplicates` throws `DuplicateModsFoundException`,
-and `loadMods` only catches `MalformedURLException`. This pack also loads `jarjar-0.4.1-beta.jar`, whose
-`ModCandidateV2Sorter.handleDuplicates` runs first and disables one copy instead of failing. It logs
-`Duplicate mod found: <id>, disabling <version> (<file>) in favor of <version> (<file>)` and keeps the greater
-version; on a tie the winner is file order. Both Patchee jars report `0.0.0`, so the tie goes to the file names,
-which is how a server can keep running an older jar than the one you copied in. `Examining <file> to load` names
-the jar that won. Leave one jar.
+Plain Forge aborts the boot on a duplicate modid: `Loader.identifyDuplicates` throws `DuplicateModsFoundException`.
+This pack also loads `jarjar-0.4.1-beta.jar`, whose `ModCandidateV2Sorter.handleDuplicates` resolves the pair
+before FML's own duplicate check runs. It keeps the greater version, and on a tie it keeps the FIRST candidate in
+its list. Both Patchee jars report `0.0.0`, so the tie decided it. The boot on 30 Nov logged:
+
+```
+Duplicate mod found: com.jointspaceforce.patchee.asm.FMLPlugin, disabling 0.0.0 (/AMP/Minecraft/mods/patchee-v1.10.4.jar) in favor of 0.0.0 (/AMP/Minecraft/mods/patchee-v1.10.3.jar)
+```
+
+and then `Examining patchee-v1.10.3.jar to load`. The earlier file name won and the newer jar was thrown away.
+
+### Why the rename, and not a subfolder
+
+The loader scans `mods/` and `mods/1.7.10/` one level deep, so a `mods/backup/` subfolder would not be scanned.
+The `.jar.bak-<date>` rename is the convention here because the name no longer ends in `.jar`.
 
 ## After the boot
 
-Read `logs/latest.log`:
+Read `logs/fml-server-latest.log`:
 
 - the banner names the version: `[patchee] Patchee <version> — enabled=...`;
 - the arm lines for the mods you run;
@@ -79,9 +113,9 @@ A rollback does **not** undo:
 
 ## What not to do
 
-- Do not drop a second Patchee jar in `mods/` "just in case". Plain FML aborts on the duplicate modid; this pack's
-  jarjar sorter disables one copy instead, keeps the greater version, and settles a version tie by file order. Both
-  Patchee jars report `0.0.0`, so the loser is whichever name comes first. Keep one.
+- Do not drop a second Patchee jar in `mods/` "just in case". Plain Forge aborts on the duplicate modid; this
+  pack's jarjar sorter disables one copy instead, keeps the greater version, and on a tie keeps the earlier file
+  name. Both Patchee jars report `0.0.0`, so v1.10.3 beat v1.10.4 and the later name was disabled. Keep one.
 - Do not edit a released jar, and do not patch a third-party jar on disk.
 - Do not restart the server as part of a docs or feature PR. Staging is a separate operation.
 - Do not copy a `-dev` jar to a production server.
