@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.5] - 2026-12-01
+
+### Bug Fixes
+- **flight**: cancel planet gravity during hover flight and mute the Traveler boots boost ([`2cbf4cc`](https://github.com/koreaeatsrice/patchee/commit/2cbf4cc8fdf05a052fadeb55ab966704b64e1a96))
+
+### Contributors
+
+- @koreaeatsrice
+
+**Full changelog**: https://github.com/koreaeatsrice/patchee/compare/v1.10.4...v1.10.5
+
 ## [1.10.4] - 2026-11-30
 
 ### Bug Fixes
