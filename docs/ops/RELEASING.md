@@ -84,8 +84,9 @@ git tag -a vX.Y.Z -m "Release vX.Y.Z"
 git push origin HEAD:main --tags
 ```
 
-The push goes to `main` and includes the tag. `main` is unprotected, so it succeeds. The release commit is
-`chore(release): ...`, which the next release files under Maintenance & CI.
+The push goes to `main` and includes the tag. `main` is unprotected, so the ref is normally accepted, but the push
+is two ref updates, not one transaction. The release commit is `chore(release): ...`, which the next release files
+under Maintenance & CI.
 
 ## The workflow
 
@@ -114,11 +115,24 @@ A draft is wrong when:
 - the notes miss a section or list a commit outside the tag;
 - the version disagrees with `CHANGELOG.md`.
 
-Correct it by deleting the draft (`gh release delete <tag> --yes`), deleting the tag if the tag is wrong
-(`git tag -d`, `git push origin :refs/tags/<tag>`), fixing the cause, and running the workflow again. Do not
-hand-edit a draft's notes and publish it; the engine is the source of truth and the next changelog would disagree.
+Correct it by deleting the draft (`gh release delete <tag> --yes`), deleting the tag (`git tag -d`,
+`git push origin :refs/tags/<tag>`), fixing the cause, and running the workflow again. Do not hand-edit a draft's
+notes and publish it; the engine is the source of truth and the next changelog would disagree.
 
 To publish: open the draft, confirm one plain jar and the notes, and press **Publish release**.
+
+## When a run fails
+
+Two failures need a manual step. Both come from `git push origin HEAD:main --tags`, which is not atomic.
+
+**The tag already exists.** A re-cut of the same version needs the tag gone. With the tag in place the next run
+sees no commits since it and exits 1 with `no commits since the last tag — nothing to release`. Delete the draft
+release for that version (`gh release delete <tag> --yes`), delete the tag locally and on origin
+(`git tag -d <tag>`, `git push origin :refs/tags/<tag>`), then dispatch the workflow again.
+
+**`main` moved.** If the `main` ref is rejected, the tag can still land. `build-release` would then build a commit
+that is not on `main`. Check with `git ls-remote --tags origin <tag>`; delete a stray tag as above, dispatch again
+from current `main`, and check again that no tag exists for the version you are cutting.
 
 ## Checklist
 

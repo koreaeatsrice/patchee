@@ -13,12 +13,24 @@ on the server. The file name includes the version, and the release page is the o
 
 1. Download the jar.
 2. Stop the server. Patchee loads at boot; a reload does not pick up a new jar.
-3. Keep the jar being replaced. The convention used with this project is to move the old `mods/patchee-*.jar` into
-   `mods/backup/`.
-4. Leave exactly one `patchee-<version>.jar` in `mods/`. Two Patchee jars do not stop the boot: FML logs
-   `Duplicate mod found` and loads one of them by file name, so the server can run an older version than the jar
-   you just installed without saying so. Move the older one out.
-5. Start the server.
+3. Keep the jar being replaced by renaming it in place: `mv mods/patchee-<old>.jar mods/patchee-<old>.jar.bak-<date>`.
+   The `.jar.bak-*` suffix is the convention here because FML does not load such a file. A `mods/backup/` folder
+   does not work: FML walks the subfolders of `mods/`, so a `.jar` parked there is still examined.
+4. Copy the new jar in: `cp patchee-<version>.jar mods/`. The copy runs as root on this box, so give the file the
+   owner and mode the folder uses: `chown amp:amp mods/patchee-<version>.jar` and
+   `chmod 644 mods/patchee-<version>.jar`.
+5. Check before starting: `ls -l mods/patchee*.jar` must print exactly one live `.jar` plus the `.bak-*` files.
+6. Start the server.
+
+### Why exactly one jar
+
+Plain FML aborts the boot on a duplicate modid: `Loader.identifyDuplicates` throws `DuplicateModsFoundException`,
+and `loadMods` only catches `MalformedURLException`. This pack also loads `jarjar-0.4.1-beta.jar`, whose
+`ModCandidateV2Sorter.handleDuplicates` runs first and disables one copy instead of failing. It logs
+`Duplicate mod found: <id>, disabling <version> (<file>) in favor of <version> (<file>)` and keeps the greater
+version; on a tie the winner is file order. Both Patchee jars report `0.0.0`, so the tie goes to the file names,
+which is how a server can keep running an older jar than the one you copied in. `Examining <file> to load` names
+the jar that won. Leave one jar.
 
 ## After the boot
 
@@ -48,8 +60,8 @@ pollution lines after an update.
 The jar is the only thing that has to change.
 
 1. Stop the server.
-2. Move the new `mods/patchee-<version>.jar` out of `mods/` (or into `mods/backup/`).
-3. Move the previous jar from `mods/backup/` back into `mods/`.
+2. Rename the new `mods/patchee-<version>.jar` out of the way: `mv mods/patchee-<version>.jar mods/patchee-<version>.jar.bak-<date>`.
+3. Rename the previous jar back: `mv mods/patchee-<old>.jar.bak-<date> mods/patchee-<old>.jar`.
 4. Start the server. Confirm the banner names the restored version, or that no `[patchee]` banner appears if you
    rolled back to "not installed".
 
@@ -67,8 +79,9 @@ A rollback does **not** undo:
 
 ## What not to do
 
-- Do not drop a second Patchee jar in `mods/` "just in case". FML logs `Duplicate mod found` and loads one of the
-  two, and the banner's version line is the only place that says which. Keep one.
+- Do not drop a second Patchee jar in `mods/` "just in case". Plain FML aborts on the duplicate modid; this pack's
+  jarjar sorter disables one copy instead, keeps the greater version, and settles a version tie by file order. Both
+  Patchee jars report `0.0.0`, so the loser is whichever name comes first. Keep one.
 - Do not edit a released jar, and do not patch a third-party jar on disk.
 - Do not restart the server as part of a docs or feature PR. Staging is a separate operation.
 - Do not copy a `-dev` jar to a production server.
