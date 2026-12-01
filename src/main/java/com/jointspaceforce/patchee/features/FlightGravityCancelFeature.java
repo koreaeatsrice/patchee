@@ -113,8 +113,9 @@ public final class FlightGravityCancelFeature implements Feature {
     /**
      * One loud boot line, with three outcomes. It stays quiet about success until the transformer
      * really rewrote the helper this boot, tells the truth when the shape was refused, and says
-     * plainly when the class has simply not loaded yet — Galacticraft first loads
-     * {@code WorldUtil} at {@code serverStarting}, after this step runs.
+     * plainly when the class has simply not loaded yet — Galacticraft loads {@code WorldUtil} when
+     * the world or the server starts, which on a multiplayer client is not this step and is never
+     * {@code serverStarting} (a client never fires that event).
      */
     private Step armedStep() {
         return ctx -> {
@@ -137,9 +138,9 @@ public final class FlightGravityCancelFeature implements Feature {
             }
             ctx.log()
                 .info(
-                    "[FlightGravityCancel] WorldUtil has not loaded yet this boot — Galacticraft first loads it at "
-                        + "serverStarting, after this step; the transformer logs when it lands, and until then the "
-                        + "planet pull is unchanged");
+                    "[FlightGravityCancel] WorldUtil has not loaded yet this boot — it loads when the world or the "
+                        + "server starts (a multiplayer client never fires serverStarting), which can be after this "
+                        + "step; the transformer logs when it lands, and until then the planet pull is unchanged");
             return Outcome.SKIPPED;
         };
     }

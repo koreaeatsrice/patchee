@@ -13,8 +13,8 @@ pipeline is [PIPELINE.md](PIPELINE.md); the 1.7.10 name rules are [../ops/GTNH-I
   Patchee's own classes never pass through its transformers;
 - returns nine class names from `getASMTransformerClass()` (`FMLPlugin.java:57-66`);
 - returns `null` from `getModContainerClass()`, `getSetupClass()` and `getAccessTransformerClass()`
-  (`FMLPlugin.java:63-65`, `68-70`, `94-96`);
-- runs `PollutionPreload.run(gameDirectory)` from `injectData` (`FMLPlugin.java:73-91`).
+  (`FMLPlugin.java:70-72`, `75-77`, `101-103`);
+- runs `PollutionPreload.run(gameDirectory)` from `injectData` (`FMLPlugin.java:80-98`).
 
 There is no coremod config file. Each transformer rejects every class except its target with a string comparison.
 The built jar declares the entry in its manifest as `FMLCorePlugin: com.jointspaceforce.patchee.asm.FMLPlugin`,

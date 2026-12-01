@@ -712,7 +712,8 @@ class FlightGravityPatchTest {
     private static byte[] worldUtilInOtherClass() {
         byte[] right = worldUtil(false);
         ClassNode node = read(right);
-        node.name = "micdoodle8/mods/galacticraft/core/util/OtherUtil";
+        // A plainly fake class: no jar ships com.example.OtherUtil, so the test cannot imply one.
+        node.name = "com/example/OtherUtil";
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         return writer.toByteArray();

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -18,6 +19,16 @@ import org.junit.jupiter.api.Test;
  * {@link Double#compare} assertions pin.
  */
 class FlightGravityTest {
+
+    /**
+     * The transformer's flags are JVM-wide, so every test here starts from "nothing seen yet".
+     * The boot line reads exactly these two booleans.
+     */
+    @BeforeEach
+    void forgetTheLastBoot() {
+        FlightGravity.resetForTest();
+        BootsJumpBoost.resetForTest();
+    }
 
     @Test
     void replacesOnlyOffTheGroundWithFlightEngaged() {
@@ -120,5 +131,65 @@ class FlightGravityTest {
             Double.doubleToRawLongBits(FlightGravity.STOCK_GRAVITY),
             Double.doubleToRawLongBits(BootsJumpBoost.STOCK_BOOST),
             "the planet pull and the boots impulse are different numbers");
+    }
+
+    // ---- the boot line's inputs: the two flags the transformer publishes ----
+
+    @Test
+    void aFreshBootAnswersNeitherPatchedNorRefused() {
+        assertFalse(FlightGravity.patched(), "a fresh boot must not claim a patch");
+        assertFalse(FlightGravity.refused(), "a fresh boot must not claim a refusal");
+    }
+
+    @Test
+    void resetForTestClearsBothFlags() {
+        FlightGravity.markPatched();
+        FlightGravity.markRefused();
+        assertTrue(FlightGravity.patched());
+        assertTrue(FlightGravity.refused());
+
+        FlightGravity.resetForTest();
+
+        assertFalse(FlightGravity.patched(), "resetForTest must clear the patched flag");
+        assertFalse(FlightGravity.refused(), "resetForTest must clear the refused flag");
+    }
+
+    @Test
+    void markPatchedAloneAnswersPatchedAndNotRefused() {
+        FlightGravity.markPatched();
+
+        assertTrue(FlightGravity.patched(), "markPatched must answer patched");
+        // The boot line checks refused() after patched(); a patch must never look like a refusal.
+        assertFalse(FlightGravity.refused(), "a patch is not a refusal");
+    }
+
+    @Test
+    void markRefusedAloneAnswersRefusedAndNotPatched() {
+        FlightGravity.markRefused();
+
+        assertTrue(FlightGravity.refused(), "markRefused must answer refused");
+        assertFalse(FlightGravity.patched(), "a refused shape must never answer patched");
+    }
+
+    @Test
+    void theTwoFlagsAreIndependent() {
+        // Seen and refused, then patched on a later load: both true, and patched wins the boot
+        // line because it is read first.
+        FlightGravity.markRefused();
+        FlightGravity.markPatched();
+        assertTrue(FlightGravity.patched());
+        assertTrue(FlightGravity.refused());
+
+        // A reset forgets both, in either order.
+        FlightGravity.resetForTest();
+        assertFalse(FlightGravity.patched());
+        assertFalse(FlightGravity.refused());
+
+        // And a patch alone does not touch the refusal, nor the refusal the patch.
+        FlightGravity.markPatched();
+        assertFalse(FlightGravity.refused());
+        FlightGravity.resetForTest();
+        FlightGravity.markRefused();
+        assertFalse(FlightGravity.patched());
     }
 }

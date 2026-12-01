@@ -53,7 +53,7 @@ public final class BootsJumpBoostHoverSuppressFeature implements Feature {
             + "(EventHandlerEntity.playerJumps), and jump() only runs while the player is on the ground, so while "
             + "hover mode is on every ground jump loses that impulse. With hover off — plain jetpack flight with "
             + "hover off, non-hover GraviSuite flight and walking with hover off included — the value stays "
-            + "0.2750000059604645, bit-identical. Step height, the forward push (0.055 on the ground, 0.0125 in "
+            + "0.2750000059604645, bit-identical. Step height, the forward push (0.055 on the ground, 0.01375 in "
             + "water), the jump factors 0.05 and 0.03 and the fall-distance trim of 0.25 are untouched either way. "
             + "LivingJumpEvent is raised on both sides and the client runs it for the local player too, so the "
             + "handler is patched on both sides. true = the impulse is 0.0 during hover mode. false = Thaumcraft's "
@@ -94,11 +94,15 @@ public final class BootsJumpBoostHoverSuppressFeature implements Feature {
     private Step armedStep() {
         return ctx -> {
             if (!BootsJumpBoost.patched()) {
+                // Two shapes of "not patched": the class was never seen (Thaumcraft absent,
+                // the transformer logs nothing at all) or it was seen and refused (that is
+                // the transformer's ERROR line). Never point at a line that may not exist.
                 ctx.log()
                     .info(
-                        "[BootsJumpBoostHoverSuppress] Thaumcraft's EventHandlerEntity class was not patched this boot "
-                            + "(Thaumcraft absent, or its playerJumps has a shape this patch does not know — see the "
-                            + "[BootsJumpBoostHoverSuppress] line above); the jump impulse is unchanged");
+                        "[BootsJumpBoostHoverSuppress] Thaumcraft's EventHandlerEntity class was not patched this "
+                            + "boot — either it was never seen, because Thaumcraft is absent (then the transformer "
+                            + "logged nothing), or it was seen and its playerJumps shape did not match, which is the "
+                            + "[BootsJumpBoostHoverSuppress] ERROR line above; the jump impulse is unchanged");
                 return Outcome.SKIPPED;
             }
             ctx.log()

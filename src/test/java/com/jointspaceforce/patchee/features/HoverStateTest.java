@@ -105,10 +105,12 @@ class HoverStateTest {
             HOVER_MODE,
             HoverState.hoverKeyForHierarchy(
                 Arrays.asList("ic2.core.item.armor.ItemArmorQuantumSuit", "gravisuite.ItemGraviChestPlate")));
+        // The Advanced Nano Chestplate is a real gravisuite.ItemAdvancedJetPack subclass, so the
+        // hierarchy walk hits the superclass's hover key.
         assertEquals(
             ADVANCED_HOVER,
             HoverState.hoverKeyForHierarchy(
-                Arrays.asList("gravisuite.ItemAdvancedJetPackSubclass", "gravisuite.ItemAdvancedJetPack")));
+                Arrays.asList("gravisuite.ItemAdvancedNanoChestPlate", "gravisuite.ItemAdvancedJetPack")));
     }
 
     @Test
@@ -157,7 +159,7 @@ class HoverStateTest {
     void activeWalksToASuperclassHit() {
         Recorder flag = new Recorder(true);
         assertTrue(
-            HoverState.active(Arrays.asList("some.mod.CustomChest", HoverState.IC2_JETPACK), flag),
+            HoverState.active(Arrays.asList("com.example.CustomChest", HoverState.IC2_JETPACK), flag),
             "the superclass key decides when the item class itself is unknown");
         assertEquals(
             Collections.singletonList("hoverMode"),

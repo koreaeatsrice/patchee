@@ -2,6 +2,7 @@ package com.jointspaceforce.patchee.features;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -187,6 +188,37 @@ class BootsJumpBoostPatchTest {
         assertEquals(1, hookCalls(method(once)), "the hook was duplicated");
     }
 
+    // ---- the boot line's input: the patched flag ---------------------------
+
+    @Test
+    void aFreshBootDoesNotClaimAPatch() {
+        BootsJumpBoost.resetForTest();
+        assertFalse(BootsJumpBoost.patched(), "a fresh boot must not claim a patch");
+    }
+
+    @Test
+    void markPatchedIsWhatTheBootLineReads() {
+        BootsJumpBoost.resetForTest();
+        BootsJumpBoost.markPatched();
+        assertTrue(BootsJumpBoost.patched(), "markPatched must answer patched");
+    }
+
+    @Test
+    void resetForTestClearsThePatchedFlag() {
+        BootsJumpBoost.markPatched();
+        assertTrue(BootsJumpBoost.patched());
+        BootsJumpBoost.resetForTest();
+        assertFalse(BootsJumpBoost.patched(), "resetForTest must clear the patched flag");
+    }
+
+    @Test
+    void markingPatchedTwiceStaysPatched() {
+        BootsJumpBoost.resetForTest();
+        BootsJumpBoost.markPatched();
+        BootsJumpBoost.markPatched();
+        assertTrue(BootsJumpBoost.patched(), "a second boot of the class is still patched");
+    }
+
     // ---- refusal -----------------------------------------------------------
 
     @Test
@@ -243,7 +275,7 @@ class BootsJumpBoostPatchTest {
 
     @Test
     void theWrongClassIsRefused() {
-        byte[] other = handler("thaumcraft/common/lib/events/OtherEntity", Shape.EVENT);
+        byte[] other = handler("com/example/OtherEntity", Shape.EVENT);
         BootsJumpBoostPatch.Result result = BootsJumpBoostPatch.apply(other);
         assertEquals(BootsJumpBoostPatch.State.UNEXPECTED_SHAPE, result.state());
         assertSame(other, result.bytes());

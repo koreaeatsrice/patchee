@@ -97,6 +97,9 @@ public class BootsJumpBoostTransformer implements IClassTransformer {
                     source);
                 return result.bytes();
             case ALREADY_PATCHED:
+                // The hook is already in the class, so the impulse is gated: publish that,
+                // or the boot line would say "not patched this boot" while the hook is in.
+                BootsJumpBoost.markPatched();
                 LOG.info("[BootsJumpBoostHoverSuppress] {} already carries the hook — bytes unchanged", className);
                 return original;
             default:
