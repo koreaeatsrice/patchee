@@ -8,21 +8,26 @@ package com.jointspaceforce.patchee.features;
  * {@code EntityLivingBase.moveEntityWithHeading} with
  * {@code motionY -= WorldUtil.getGravityForEntity(this)}. Outside a Galacticraft dimension
  * that helper returns the stock {@value #STOCK_GRAVITY}; inside one it returns
- * {@code STOCK_GRAVITY - provider.getGravity()}.
+ * {@code 0.08 - provider.getGravity()}. The Moon provider's gravity is {@code 0.062} and the
+ * orbit provider's is {@code 0.075}, so the pull subtracted there is {@code 0.018} on the Moon
+ * and {@code 0.005} in orbit, against {@value #STOCK_GRAVITY} in the Overworld.
  *
  * <p>
  * Measured order inside one tick: the chestplate writes {@code motionY} from its armor tick,
- * {@code moveEntity} moves the player by that value, then the pull is subtracted and
+ * {@code moveEntity} moves the player by the written value, then the pull is subtracted and
  * {@code motionY} is scaled by {@code 0.98}. A tick in which the hover clamp fires therefore
- * displaces the player by the same amount in both worlds; what differs is the value stored at
- * the end of the tick, which is the value the next tick reads.
+ * moves the player the same distance in both worlds; what differs is the value stored at the
+ * end of the tick, which is the value the next tick reads.
  *
  * <p>
  * With the pack's Hodgepodge hover fix (the no-key hover target in {@code useJetpack} is
- * {@code 0.0}) the Overworld holds {@code 0.0} at the end of every tick while the Moon
- * alternates {@code 0.0} / {@code -0.0176}. That alternation is the sink the owner reports.
- * With stock IC2 ({@code -0.025}) both worlds end at {@code -0.025}, and the difference shows
- * in the sneak ramp and in the release decay.
+ * {@code 0.0}) the Overworld moves {@code 0.0} every tick and stores {@code -0.0784}, the
+ * {@code (0 - 0.08) * 0.98} of that tick. The Moon alternates: the moved value is {@code 0.0}
+ * on one tick and {@code -0.0176} on the next, an average sink of {@code 0.0088} per tick,
+ * and the stored value on the odd ticks is {@code -0.0176} = {@code (0 - 0.018) * 0.98}. After
+ * the patch the Moon moves {@code 0.0} every tick and stores {@code -0.0784}, the same as the
+ * Overworld. The sneak ramp out of an idle hover to the {@code -0.2875} sink reaches the
+ * target in 5 ticks in the Overworld, 21 ticks on the Moon, and 5 after the patch.
  *
  * <p>
  * The rule is one line: while the player is off the ground and flight is engaged, the planet
@@ -42,8 +47,9 @@ package com.jointspaceforce.patchee.features;
  *
  * <p>
  * Replacing the pull with {@code 0.0} was rejected: the {@code -0.03} hover re-trigger never
- * opens, {@code motionY} then decays only by the {@code 0.98} factor, and the player rises
- * about five blocks and holds that altitude.
+ * opens, {@code motionY} then decays only by the {@code 0.98} factor from the {@code 0.2875}
+ * climb, so the player coasts {@code 0.2875 / (1 - 0.98)} = about 14.4 blocks and holds that
+ * altitude.
  *
  * <p>
  * Both decisions are pure — booleans in, booleans or a double out — so the contract is pinned
@@ -64,6 +70,8 @@ public final class FlightGravity {
     public static final double STOCK_GRAVITY = 0.08d;
 
     private static volatile boolean patched;
+
+    private static volatile boolean refused;
 
     private FlightGravity() {}
 
@@ -111,8 +119,23 @@ public final class FlightGravity {
         return patched;
     }
 
-    /** Test seam: forget what this JVM has patched so far. */
+    /**
+     * The transformer publishes a refused site rewrite here. Refused means the target class
+     * was seen this boot and its shape was not the one this patch knows, so the bytes went
+     * back untouched and the boot line must say so instead of "not loaded yet".
+     */
+    public static void markRefused() {
+        refused = true;
+    }
+
+    /** True when the Galacticraft helper was seen this boot and its shape was refused. */
+    public static boolean refused() {
+        return refused;
+    }
+
+    /** Test seam: forget what this JVM has patched or refused so far. */
     static void resetForTest() {
         patched = false;
+        refused = false;
     }
 }

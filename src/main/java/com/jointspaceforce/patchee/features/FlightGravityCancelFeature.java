@@ -13,14 +13,21 @@ import com.jointspaceforce.patchee.core.Step;
  * <p>
  * Galacticraft applies a planet's gravity by calling
  * {@code WorldUtil.getGravityForEntity(entity)} in place of vanilla's
- * {@code motionY -= 0.08}. Hover mode writes its own vertical motion every armor tick,
- * and the pull is subtracted afterwards, so a held hover sinks. This patch inserts a
- * check inside the helper's Galacticraft branch: while the player is off the ground
- * with hover mode on in the chest slot or creative flight engaged, the Galacticraft
- * pull is replaced by the Overworld's {@code 0.08}.
+ * {@code motionY -= 0.08}. The suit writes {@code motionY} from its armor tick, {@code moveEntity}
+ * consumes it, then the pull is subtracted and {@code motionY} is scaled by {@code 0.98}. A tick in
+ * which the hover clamp fires therefore moves the player the same distance in both worlds; only the
+ * value stored for the next tick differs, and that stored value is what the suit's tuned damping
+ * was written against. This patch inserts a check inside the helper's Galacticraft branch: while the
+ * player is off the ground with hover mode on in the chest slot or creative flight engaged, the
+ * Galacticraft pull is replaced by the Overworld's {@code 0.08}.
  * {@link com.jointspaceforce.patchee.asm.FlightGravityTransformer} does it while the
  * class loads; this feature owns the config switch
  * ({@code enableFlightGravityCancel}) and the boot line.
+ *
+ * <p>
+ * Galacticraft returns {@code 0.08 - provider.getGravity()} in a Galacticraft dimension, so the
+ * pull subtracted there is {@code 0.018} on the Moon (provider gravity {@code 0.062}) and
+ * {@code 0.005} in orbit (provider gravity {@code 0.075}).
  *
  * <p>
  * The Overworld, the Nether and the End are not affected: the check sits after the
@@ -52,19 +59,28 @@ public final class FlightGravityCancelFeature implements Feature {
     @Override
     public String description() {
         return "Feature: Galacticraft's mixin replaces vanilla's motionY -= 0.08 in moveEntityWithHeading with "
-            + "motionY -= WorldUtil.getGravityForEntity(this), so the pull is 0.062 on the Moon (0.018 taken off), "
-            + "0.075 in orbit (0.005) and the Overworld's "
+            + "motionY -= WorldUtil.getGravityForEntity(this), and that helper returns 0.08 - provider.getGravity() "
+            + "in a Galacticraft dimension, so the pull subtracted is 0.018 on the Moon (provider gravity 0.062), "
+            + "0.005 in orbit (provider gravity 0.075) and "
             + FlightGravity.STOCK_GRAVITY
             + " in the Overworld (unchanged). While the player is off the ground with a hover-mode chestplate (IC2 "
             + "Quantum or Jetpack, GraviSuite GraviChestPlate levitation or Advanced Jetpack hover) or creative "
             + "flight on, the pull is replaced by the Overworld's "
             + FlightGravity.STOCK_GRAVITY
-            + " and the IArmorGravity armor loop is skipped, so the stored motionY the next tick reads matches the "
-            + "Overworld's; 0.0 was rejected because motionY would then decay only by 0.98 and the player would "
-            + "rise about five blocks and hold altitude. Creative flight and levitation already restore motionY*0.6, "
-            + "so that clause is defensive. The Overworld, the Nether, the End, walking and falling without hover "
-            + "are untouched: the check sits inside Galacticraft's provider branch. true = the pull is replaced "
-            + "during engaged flight; on the ground it is unchanged. false = Galacticraft's own pull "
+            + " and the IArmorGravity armor loop is skipped. The suit writes motionY, moveEntity consumes it, then "
+            + "the pull is subtracted and motionY is scaled by 0.98, so a clamped tick moves the player the same "
+            + "distance in both worlds and only the stored next-tick value differs: idle hover moves 0.0 / -0.0176 "
+            + "on alternate Moon ticks (average sink 0.0088, stored -0.0176 = (0 - 0.018) * 0.98) while the "
+            + "Overworld moves 0.0 every tick and stores -0.0784, the sneak ramp from idle hover to the -0.2875 "
+            + "sink takes 21 ticks on the Moon against 5 in the Overworld, and after the patch the Moon moves 0.0 "
+            + "every tick, stores -0.0784 and ramps in 5. The hover flag is the only signal every suit shares, so "
+            + "a flat suit or a switched-off jetpack keeps the replacement and falls at the Overworld pull, 0.08, "
+            + "instead of the planet's 0.018 on the Moon and 0.005 in orbit. Replacing the pull with 0.0 was "
+            + "rejected: motionY would then decay only by 0.98 from the 0.2875 climb, about 14.4 blocks of coast, "
+            + "and the player would hold that altitude. Creative flight and levitation already restore "
+            + "motionY*0.6, so that clause is defensive. The Overworld, the Nether, the End, walking and falling "
+            + "without hover are untouched: the check sits inside Galacticraft's provider branch. true = the pull "
+            + "is replaced during engaged flight; on the ground it is unchanged. false = Galacticraft's own pull "
             + "(the stock behaviour). Applied while the class loads, on both sides.";
     }
 
@@ -95,26 +111,36 @@ public final class FlightGravityCancelFeature implements Feature {
     }
 
     /**
-     * One loud boot line, and only when the transformer really rewrote the helper this
-     * boot — a class whose shape was refused must not report "armed".
+     * One loud boot line, with three outcomes. It stays quiet about success until the transformer
+     * really rewrote the helper this boot, tells the truth when the shape was refused, and says
+     * plainly when the class has simply not loaded yet — Galacticraft first loads
+     * {@code WorldUtil} at {@code serverStarting}, after this step runs.
      */
     private Step armedStep() {
         return ctx -> {
-            if (!FlightGravity.patched()) {
+            if (FlightGravity.patched()) {
                 ctx.log()
                     .info(
-                        "[FlightGravityCancel] Galacticraft's WorldUtil class was not patched this boot (Galacticraft "
-                            + "absent, or its getGravityForEntity has a shape this patch does not know — see the "
-                            + "[FlightGravityCancel] line above); the planet pull is unchanged");
-                return Outcome.SKIPPED;
+                        "[FlightGravityCancel] armed — in a Galacticraft dimension the pull is replaced by the "
+                            + "Overworld's 0.08 while the player is off the ground with a hover-mode chestplate or "
+                            + "creative flight on, and the IArmorGravity armor loop is skipped; without flight the "
+                            + "Moon (pull 0.018) and the orbit (pull 0.005) are left as stock");
+                return Outcome.APPLIED;
+            }
+            if (FlightGravity.refused()) {
+                ctx.log()
+                    .info(
+                        "[FlightGravityCancel] failed — Galacticraft's WorldUtil was seen this boot and its "
+                            + "getGravityForEntity is not the shape this patch knows (the shape dump is the "
+                            + "[FlightGravityCancel] ERROR line above); the planet pull stays stock");
+                return Outcome.FAILED;
             }
             ctx.log()
                 .info(
-                    "[FlightGravityCancel] armed — in a Galacticraft dimension the pull is replaced by the "
-                        + "Overworld's 0.08 while the player is off the ground with a hover-mode chestplate or "
-                        + "creative flight on, and the IArmorGravity armor loop is skipped; the Moon pull (0.062, "
-                        + "0.018 taken off) and the orbit pull (0.075, 0.005) are left as stock on the ground");
-            return Outcome.APPLIED;
+                    "[FlightGravityCancel] WorldUtil has not loaded yet this boot — Galacticraft first loads it at "
+                        + "serverStarting, after this step; the transformer logs when it lands, and until then the "
+                        + "planet pull is unchanged");
+            return Outcome.SKIPPED;
         };
     }
 }

@@ -75,7 +75,8 @@ class HoverStateTest {
     void theNanoSuitIsNotAHoverItem() {
         // The Nano suit has no hover mode and no useJetpack, so it is deliberately absent.
         assertNull(HoverState.hoverKeyFor("ic2.core.item.armor.ItemArmorNanoSuit"));
-        assertNull(HoverState.hoverKeyFor("ic2.core.item.armor.ItemArmorAdvancedNanoSuit"));
+        // A plainly fake name: no jar ships this class, so the test cannot imply one exists.
+        assertNull(HoverState.hoverKeyFor("com.example.CustomChestplate"));
     }
 
     @Test

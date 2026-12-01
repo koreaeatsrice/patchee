@@ -52,24 +52,32 @@ import org.objectweb.asm.tree.VarInsnNode;
  * </pre>
  *
  * <p>
- * The literal returned there is the same {@code 0.08d} the stock path returns, so in a tick
- * where the hover clamp fires the subtracted pull matches the Overworld's and the player is
- * displaced by the same amount in both worlds. The measured order is: the chestplate writes
- * {@code motionY}, {@code moveEntity} consumes it, then the pull is subtracted and
- * {@code motionY} is scaled by {@code 0.98}. What differs between worlds is the value stored
- * at the end of the tick, which is the value the next tick reads.
+ * The literal returned there is the same {@code 0.08d} the stock path returns. The branch it
+ * replaces would have returned {@code 0.08 - provider.getGravity()}: the Moon provider's
+ * gravity is {@code 0.062} and the orbit provider's is {@code 0.075}, so the pull subtracted
+ * there is {@code 0.018} on the Moon and {@code 0.005} in orbit, against {@code 0.08} in the
+ * Overworld. In a tick where the hover clamp fires the inserted pull therefore matches the
+ * Overworld's and the player is moved by the same amount in both worlds. The measured order
+ * is: the chestplate writes {@code motionY}, {@code moveEntity} consumes it, then the pull is
+ * subtracted and {@code motionY} is scaled by {@code 0.98}. What differs between worlds is
+ * the value stored at the end of the tick, which is the value the next tick reads.
  *
  * <p>
  * With the pack's Hodgepodge hover fix (no-key hover target {@code 0.0} in
- * {@code useJetpack}) the Overworld holds {@code 0.0} at the end of every tick while the Moon
- * alternates {@code 0.0} / {@code -0.0176}; that alternation is the sink the owner reports.
- * With stock IC2 ({@code -0.025}) both worlds end at {@code -0.025} and the difference shows
- * in the sneak ramp and in the release decay.
+ * {@code useJetpack}) the Overworld moves {@code 0.0} every tick and stores {@code -0.0784},
+ * the {@code (0 - 0.08) * 0.98} of that tick. The Moon alternates: the moved value is
+ * {@code 0.0} on one tick and {@code -0.0176} on the next, an average sink of {@code 0.0088}
+ * per tick, and the stored value on the odd ticks is {@code -0.0176} =
+ * {@code (0 - 0.018) * 0.98}. After the patch the Moon moves {@code 0.0} every tick and
+ * stores {@code -0.0784}, the same as the Overworld. The sneak ramp out of an idle hover to
+ * the {@code -0.2875} sink reaches the target in 5 ticks in the Overworld, 21 ticks on the
+ * Moon, and 5 after the patch.
  *
  * <p>
  * Returning {@code 0.0} was rejected: the {@code -0.03} hover re-trigger never opens,
- * {@code motionY} then decays only by the {@code 0.98} factor, and the player rises about five
- * blocks and holds that altitude.
+ * {@code motionY} then decays only by the {@code 0.98} factor from the {@code 0.2875} climb,
+ * so the player coasts {@code 0.2875 / (1 - 0.98)} = about 14.4 blocks and holds that
+ * altitude.
  *
  * <p>
  * Creative flight needs nothing from this patch: {@code EntityPlayer.moveEntityWithHeading}

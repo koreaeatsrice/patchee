@@ -30,8 +30,10 @@ import com.jointspaceforce.patchee.features.FlightGravitySettings;
  * <p>
  * Every failure mode is soft and loud: a class that is not Galacticraft's is skipped
  * immediately, a Galacticraft whose shape is not recognised is reported at ERROR with
- * the instruction dump and handed back untouched, and any unexpected {@link Throwable}
- * returns the original bytes. This runs inside the class loader, where throwing would
+ * the instruction dump, marked refused through {@link FlightGravity#markRefused()} so the
+ * boot line can tell a refusal from a class that has not loaded yet, and handed back
+ * untouched, and any unexpected {@link Throwable} returns the original bytes and is not
+ * counted as a refusal. This runs inside the class loader, where throwing would
  * take the game down, so it never throws.
  */
 public class FlightGravityTransformer implements IClassTransformer {
@@ -95,9 +97,15 @@ public class FlightGravityTransformer implements IClassTransformer {
                     source);
                 return result.bytes();
             case ALREADY_PATCHED:
+                // The hook is in the class, so the replacement is in force: say so.
+                FlightGravity.markPatched();
                 LOG.info("[FlightGravityCancel] {} already carries the hook — bytes unchanged", className);
                 return original;
             default:
+                // The class was seen and its shape is not the one this patch knows: publish
+                // that so the boot line says "refused" instead of "not loaded yet". A
+                // Throwable is not a refusal — it is already soft and logged above.
+                FlightGravity.markRefused();
                 LOG.error(
                     "[FlightGravityCancel] {} does not have the shape this patch knows — Galacticraft's gravity helper "
                         + "left exactly as it ships ({}). Expected one static {} method with one instanceof {} test "
