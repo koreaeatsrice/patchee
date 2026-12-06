@@ -10,12 +10,14 @@ import com.jointspaceforce.patchee.core.Toggles;
 import com.jointspaceforce.patchee.core.policy.Policies;
 import com.jointspaceforce.patchee.core.reflect.Reflective;
 import com.jointspaceforce.patchee.features.PatcheeFeatures;
+import com.jointspaceforce.patchee.features.PickRankFeature;
 import com.jointspaceforce.patchee.features.VeinConfigFeature;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartedEvent;
+import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import cpw.mods.fml.relauncher.Side;
 
 /**
@@ -75,6 +77,22 @@ public class CommonProxy {
             return;
         }
         pipeline.run(context);
+    }
+
+    public void serverStarting(FMLServerStartingEvent event) {
+        if (FMLCommonHandler.instance()
+            .getSide() != Side.SERVER) {
+            return;
+        }
+        String skip = PickRankFeature.skipReason(
+            toggles.masterEnabled(),
+            toggles.featureEnabled(PickRankFeature.ID),
+            PickRankFeature.serverUtilitiesPresent());
+        if (skip != null) {
+            Patchee.LOG.info("[PickRank] {} — /pickrank not registered", skip);
+            return;
+        }
+        PickRankFeature.register(event, Patchee.LOG);
     }
 
     public void serverStarted(FMLServerStartedEvent event) {

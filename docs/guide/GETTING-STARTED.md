@@ -43,7 +43,7 @@ Stop the server, then start it again **the normal way**.
 Open the log file (`logs/latest.log`) and search for the word **`patchee`**. You should see lines like:
 
 ```
-[patchee] Patchee <version> — enabled=true dollyFix=true mattockFix=true superTankFix=true glassBreak=true veinConfig=true pollutionNoNegatives=true lightOverlay=true auroraBreak=true greenscreenHammer=true arcticFurBreak=true teamChunkCap=true pollutionVisuals=true finalCastleBreak=true enrichedFertilizerRecipe=true fishTrapMoves=true gtppFishTrap=true chestplateHoverLift=true chestplateHoldAltitude=true chestplateGroundGuard=true selfTest=false
+[patchee] Patchee <version> — enabled=true dollyFix=true mattockFix=true superTankFix=true glassBreak=true veinConfig=true pollutionNoNegatives=true lightOverlay=true auroraBreak=true greenscreenHammer=true arcticFurBreak=true teamChunkCap=true pollutionVisuals=true finalCastleBreak=true enrichedFertilizerRecipe=true fishTrapMoves=true gtppFishTrap=true chestplateHoverLift=true chestplateHoldAltitude=true chestplateGroundGuard=true flightGravityCancel=true bootsJumpBoostHoverSuppress=true pickRank=true selfTest=false
 [DollyFix] Dolly now accepts 3 bee-housing class(es)
 [MattockFix] mattock shovel materials 3 -> 6 (+3)
 [SuperTankFix] armed — clears the debuffs only for clients that run Patchee; a stock client keeps GregTech's own debuff and timer
@@ -54,6 +54,7 @@ Open the log file (`logs/latest.log`) and search for the word **`patchee`**. You
 [FishTrapMoves] armed - Fish Trap is sortable (outputs 0-17, 6 per row); move hotkeys accept bait into slot 18
 [GtppFishTrap] patched gtPlusPlus.core.container.ContainerFishTrap - plain shift-click drains caught fish into the player's inventory (func_82846_b; switches from config/patchee.cfg)
 [GlassBreak] armed - a player wearing 1 or more armour piece(s) is not cut by glass, and Chisel's Transparent Technical Block never cuts; bleeding potion id 121
+[PickRank] ARMED — /pickrank (aliases /title, /ranktag) registered for every player; only their own earned ranks can be picked
 ```
 
 The pollution-visuals step is client-only. On a dedicated server it does nothing and logs `[PollutionVisuals] dedicated server - no client renderer, skipped`.
@@ -67,6 +68,7 @@ If the server's or a client's existing `config/patchee.cfg` already says `enable
 - The pollution visuals are hidden on **players' clients that install Patchee**, never on the server. A dedicated server logs only `[PollutionVisuals] dedicated server - no client renderer, skipped`. The server always sends the real pollution number, so a client without Patchee still sees GregTech's smog.
 - The `[EnrichedFertilizerRecipe]` line appears only when **CropsNH + GregTech** are installed (`[EnrichedFertilizerRecipe] GregTech is not installed - old recipe skipped` or `[EnrichedFertilizerRecipe] CropsNH is not installed - old recipe skipped` otherwise). It ends with the side it ran on. On the **server** the recipe just works in the machine. On a **client that has Patchee** the line reads `(client)` and Patchee also asks GregTech to drop NEI's cached recipe pages, so the old recipe **shows up in NEI** too; a client without Patchee does not see it.
 - The `[GlassBreak]` line appears only when **Blood Arsenal** is installed (`[GlassBreak] Blood Arsenal is not installed - skipped` otherwise). It runs on the server only — clients need nothing.
+- The `[PickRank]` line appears only when **ServerUtilities** is installed (`[PickRank] ServerUtilities is not installed — /pickrank not registered` otherwise). The command is for every player, not just admins. Players only ever see and pick ranks they have already earned.
 
 - A line that quotes a mod as not installed — for example **`[VeinConfig] VeinMiner not installed — skipped`** — is fine — it just means that mod is not in your pack.
 - A line that says **`failed — … left unchanged`** means the other mod changed shape. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).

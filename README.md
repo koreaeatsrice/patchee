@@ -25,6 +25,7 @@ A server-side GT:NH (1.7.10) mod that fixes other mods at load time without touc
 - **NEI F7 overlay** — on the client, marks only blocks with no block light; a torch stops a mark.
 - **Twilight Forest** — after the Snow Queen, aurora, deadrock and castle blocks break in 10 ticks.
 - **ServerUtilities** — a team gets its best member's per-rank chunk limit, never the sum.
+- **ServerUtilities rank tags** — players pick an earned chat rank with `/pickrank`; unearned admin tags are refused.
 - **GregTech pollution visuals** — the server sends real pollution numbers; clients running Patchee hide the smog, fog, particles and plant tints.
 - **Enriched fertilizer** — the old Chemical Reactor recipe works again, making 1000 L enriched fertilizer.
 - **Pam's fish trap** — the sorter's move hotkeys work in the trap; plain shift-click already moves bait in and fish out.

@@ -49,6 +49,10 @@ ExtraUtilities' Lapis Caelestis block (`ExtraUtilities:greenscreen`, all 16 vari
 
 Server-side only. A team gets its best member's own per-rank chunk limit, never the sum: four ordinary players get one player's 1500 / 500 instead of 6000 / 2000. A member whose rank carries higher numbers (an admin) keeps them, and a player on their own is not affected. Switch: `enableTeamChunkCap`.
 
+## ServerUtilities display ranks
+
+Server-side only, for every player. `/pickrank` (also `/title` and `/ranktag`) lists the ServerUtilities rank tags the player has actually earned, highest priority first, and shows whether chat is using the automatic tag or a picked one. `/pickrank <rank>` saves that rank's `serverutilities.chat.name_format` as the player's own override; `/pickrank auto` (or `reset` / `clear`) removes it and returns to the automatic highest-priority tag. Only the player's own earned ranks are accepted, so an ordinary player cannot pick the admin or staff tag. Tab completion offers `list`, `auto` and the player's own rank ids. ServerUtilities must have `override_chat=true` (GTNH sets this); otherwise chat ignores the format. Switch: `enablePickRank`.
+
 ## GregTech pollution visuals
 
 The server always sends every client GregTech's real pollution number. Patchee never changes that packet, in any setting.
