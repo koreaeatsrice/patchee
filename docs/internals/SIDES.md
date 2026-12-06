@@ -110,8 +110,8 @@ connection answers absent, so the server-side clear simply does not run for it.
 
 - **Server side:** the CI smoke job, `Server smoke test (self-test must pass)` in `.github/workflows/ci.yml`. It
   boots `runServer` with `runSelfTest=true`, waits for `[SelfTest] result:`, and fails on a missing arm line or any
-  `[SelfTest] FAIL`. It greps the Dolly, Mattock, VeinConfig, Aurora, ArcticFur, TeamChunkCap, FinalCastle and
-  GlassBreak-skip lines.
+  `[SelfTest] FAIL`. It greps the Dolly, Mattock, VeinConfig, Aurora, ArcticFur, TeamChunkCap, PickRank,
+  FinalCastle and GlassBreak-skip lines.
 - **Client-only:** the class is client-only and the feature's own side guard. `LightOverlayTransformer` name-gates
   on `codechicken.nei.moboverlay.MobOverlayScan$Column`; a dedicated server never loads it, so the transformer never
   fires and the feature logs one line (`[LightOverlay] client-only — this server never loads NEI's overlay, nothing
