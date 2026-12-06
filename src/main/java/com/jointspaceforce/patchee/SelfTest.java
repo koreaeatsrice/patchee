@@ -33,6 +33,7 @@ import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.config.Configuration;
 
 import com.jointspaceforce.patchee.core.Toggles;
+import com.jointspaceforce.patchee.core.reflect.Reflective;
 import com.jointspaceforce.patchee.features.ArcticFurBreakFeature;
 import com.jointspaceforce.patchee.features.AuroraBreakFeature;
 import com.jointspaceforce.patchee.features.DollyFeature;
@@ -45,6 +46,9 @@ import com.jointspaceforce.patchee.features.GlassBreak;
 import com.jointspaceforce.patchee.features.GlassBreakFeature;
 import com.jointspaceforce.patchee.features.GreenscreenHammerFeature;
 import com.jointspaceforce.patchee.features.GtppFishTrapFeature;
+import com.jointspaceforce.patchee.features.PickRank;
+import com.jointspaceforce.patchee.features.PickRankFeature;
+import com.jointspaceforce.patchee.features.ServerUtilitiesRankBackend;
 import com.jointspaceforce.patchee.features.SuperTankDecision;
 import com.jointspaceforce.patchee.features.SuperTankFeature;
 import com.jointspaceforce.patchee.features.TeamChunkCapFeature;
@@ -149,6 +153,7 @@ public final class SelfTest {
         checkFishTrapMoves(toggles);
         checkGtppFishTrap(toggles);
         checkGlassBreak(toggles);
+        checkPickRank(toggles);
 
         Patchee.LOG.info("[SelfTest] result: {} passed, {} failed", passed, failed);
     }
@@ -1170,6 +1175,68 @@ public final class SelfTest {
             check("glassbreak - " + detail, ok);
         } catch (Exception | LinkageError failure) {
             Patchee.LOG.error("[SelfTest] FAIL glassbreak - the check crashed", failure);
+            failed++;
+        }
+    }
+
+    // ---- 12. PickRank (/pickrank command) ---------------------------------
+
+    /**
+     * The command must be in the server's command map and ServerUtilities' live
+     * ranks must be readable. Runs on the first tick, after FMLServerStartingEvent
+     * registered it. A missing or inactive ServerUtilities is a SKIP, never a FAIL.
+     */
+    private void checkPickRank(Toggles toggles) {
+        if (FMLCommonHandler.instance()
+            .getSide() != Side.SERVER) {
+            Patchee.LOG.info("[SelfTest] SKIP pickrank — server-side feature, this is a client");
+            return;
+        }
+        if (!toggles.featureEnabled(PickRankFeature.ID)) {
+            Patchee.LOG.info("[SelfTest] SKIP pickrank — feature disabled in config");
+            return;
+        }
+        Class<?> ranksClass;
+        try {
+            ranksClass = Class.forName("serverutils.ranks.Ranks");
+        } catch (ClassNotFoundException | LinkageError absent) {
+            Patchee.LOG.info("[SelfTest] SKIP pickrank — ServerUtilities is not installed");
+            return;
+        }
+        try {
+            boolean active = Boolean.TRUE.equals(
+                ranksClass.getMethod("isActive")
+                    .invoke(null));
+            if (!active) {
+                Patchee.LOG.info("[SelfTest] SKIP pickrank — ServerUtilities ranks are not active");
+                return;
+            }
+            Object ranks = ranksClass.getField("INSTANCE")
+                .get(null);
+            boolean backendReady = new ServerUtilitiesRankBackend(new Reflective()).available();
+            Map<?, ?> commands = MinecraftServer.getServer()
+                .getCommandManager()
+                .getCommands();
+            boolean registered = commands.containsKey(PickRank.COMMAND);
+            int rankCount = ((java.util.Collection<?>) ranksClass.getMethod("getRankNames", boolean.class)
+                .invoke(ranks, false)).size();
+            Object defaultRank = ranksClass.getMethod("getDefaultPlayerRank")
+                .invoke(ranks);
+            String format = defaultRank == null ? ""
+                : (String) Class.forName("serverutils.ranks.Rank")
+                    .getMethod("getPermission", String.class)
+                    .invoke(defaultRank, PickRank.NODE);
+            check(
+                "pickrank — /pickrank registered=" + registered
+                    + ", backend="
+                    + (backendReady ? "ready" : "NOT READY")
+                    + ", "
+                    + rankCount
+                    + " rank(s), default player tag "
+                    + (format == null || format.isEmpty() ? "none" : "present"),
+                registered && backendReady && ranks != null && rankCount > 0);
+        } catch (Exception | LinkageError broken) {
+            Patchee.LOG.error("[SelfTest] FAIL pickrank — the live check crashed", broken);
             failed++;
         }
     }

@@ -8,9 +8,10 @@ import cpw.mods.fml.common.SidedProxy;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartedEvent;
+import cpw.mods.fml.common.event.FMLServerStartingEvent;
 
 /**
- * Patchee — a small GTNH 1.7.10 addon that fixes ten cross-mod annoyances
+ * Patchee — a small GTNH 1.7.10 addon that fixes twenty-two cross-mod annoyances
  * without editing any other mod's jar. The fixes are registered in one place,
  * {@link com.jointspaceforce.patchee.features.PatcheeFeatures}.
  *
@@ -104,6 +105,14 @@ import cpw.mods.fml.common.event.FMLServerStartedEvent;
  * ({@link com.jointspaceforce.patchee.features.PollutionConfigFeature}).
  *
  * <p>
+ * 12. <b>ServerUtilities display ranks.</b> A player can pick which of their
+ * own earned rank tags is shown in chat with {@code /pickrank} (aliases
+ * {@code /title} and {@code /ranktag}); the list comes from the ranks the
+ * player has actually earned, so an admin or staff tag cannot be picked by
+ * someone who does not have it
+ * ({@link com.jointspaceforce.patchee.features.PickRankFeature}).
+ *
+ * <p>
  * Most fixes are reflection-based against verified runtime names. Seven of them
  * cannot be, because the thing to change lives inside another mod's compiled
  * method with no hook and no config key: the F7 overlay comparison constant
@@ -146,6 +155,11 @@ public class Patchee {
     @Mod.EventHandler
     public void postInit(FMLPostInitializationEvent event) {
         proxy.postInit(event);
+    }
+
+    @Mod.EventHandler
+    public void serverStarting(FMLServerStartingEvent event) {
+        proxy.serverStarting(event);
     }
 
     @Mod.EventHandler

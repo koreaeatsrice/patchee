@@ -14,7 +14,7 @@ cannot ask every player to install a mod.
 
 | Shape | Contract | Examples |
 |---|---|---|
-| **SERVER-ONLY** (default) | The server changes behaviour; a stock client needs nothing. | Dolly, GlassBreak, VeinConfig, TeamChunkCap, Fish Trap hotkeys. |
+| **SERVER-ONLY** (default) | The server changes behaviour; a stock client needs nothing. | Dolly, GlassBreak, VeinConfig, TeamChunkCap, PickRank, Fish Trap hotkeys. |
 | **BOTH-SIDES-OPTIONAL** | A client copy only improves what that player sees or feels. A stock client keeps stock behaviour on both sides and is never left worse off. | Twilight Forest break-speed floors, the mattock's shovel speed (drops are server-side), the Super Tank effect clear (the server clears only for a client whose handshake listed Patchee), the fertilizer recipe's NEI refresh, IC2 and GraviSuite flight edits, pollution visuals. |
 | **CLIENT-ONLY** | Cosmetic and inert without Patchee. The server is not involved. | NEI's F7 light overlay. |
 
@@ -48,7 +48,7 @@ if (FMLCommonHandler.instance().getSide() != Side.SERVER) {
 }
 ```
 
-Real cases: `GlassBreakFeature.java:126`, `TeamChunkCapFeature.java:145`. A client-only step checks
+Real cases: `GlassBreakFeature.java:126`, `TeamChunkCapFeature.java:145`, `PickRankFeature.steps()`. A client-only step checks
 `!= Side.CLIENT` and logs one INFO line before it returns: `LightOverlayFeature.java:127`,
 `PollutionConfigFeature.java:245`, `PollutionVisualsFeature.java:164`. `PollutionVisualsFeature.java:115` decides the side
 before it looks for GregTech, so a dedicated server logs one line and does nothing.
@@ -67,13 +67,15 @@ must not mutate server-authoritative state.
 
 ### 4. One composition root
 
-`CommonProxy` builds one feature set on both sides and branches at three points:
+`CommonProxy` builds one feature set on both sides and branches at four points:
 
 - the early pipeline runs only when `getSide() == Side.SERVER && toggles.masterEnabled()`
   (`CommonProxy.java:67`);
 - VeinConfig's live verification runs under the same condition (`CommonProxy.java:84`);
 - the self-test is scheduled when the master switch and `runSelfTest` are on (`CommonProxy.java:88`); each check
   then guards itself.
+- command registration runs only on `Side.SERVER` at `FMLServerStartingEvent`, after the master/feature switch and
+  ServerUtilities presence checks (`CommonProxy.serverStarting`, `PickRankFeature`); a client never registers it.
 
 `ClientProxy` is eight lines and overrides nothing. Its comment says a future client override must call `super`.
 Because the registry, the config and the banner are identical on both sides, a client and a server read the same
@@ -108,8 +110,8 @@ connection answers absent, so the server-side clear simply does not run for it.
 
 - **Server side:** the CI smoke job, `Server smoke test (self-test must pass)` in `.github/workflows/ci.yml`. It
   boots `runServer` with `runSelfTest=true`, waits for `[SelfTest] result:`, and fails on a missing arm line or any
-  `[SelfTest] FAIL`. It greps the Dolly, Mattock, VeinConfig, Aurora, ArcticFur, TeamChunkCap, FinalCastle and
-  GlassBreak-skip lines.
+  `[SelfTest] FAIL`. It greps the Dolly, Mattock, VeinConfig, Aurora, ArcticFur, TeamChunkCap, PickRank,
+  FinalCastle and GlassBreak-skip lines.
 - **Client-only:** the class is client-only and the feature's own side guard. `LightOverlayTransformer` name-gates
   on `codechicken.nei.moboverlay.MobOverlayScan$Column`; a dedicated server never loads it, so the transformer never
   fires and the feature logs one line (`[LightOverlay] client-only — this server never loads NEI's overlay, nothing

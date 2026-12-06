@@ -10,12 +10,14 @@ import com.jointspaceforce.patchee.core.Toggles;
 import com.jointspaceforce.patchee.core.policy.Policies;
 import com.jointspaceforce.patchee.core.reflect.Reflective;
 import com.jointspaceforce.patchee.features.PatcheeFeatures;
+import com.jointspaceforce.patchee.features.PickRankFeature;
 import com.jointspaceforce.patchee.features.VeinConfigFeature;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartedEvent;
+import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import cpw.mods.fml.relauncher.Side;
 
 /**
@@ -25,10 +27,11 @@ import cpw.mods.fml.relauncher.Side;
  * pipeline the factory builds.
  *
  * <p>
- * Nothing below this class constructs its own dependencies, and adding a feature
- * needs no change here: it is registered in
+ * Nothing below this class constructs its own dependencies, and adding an ordinary
+ * feature needs no change here: it is registered in
  * {@link com.jointspaceforce.patchee.features.PatcheeFeatures}, and its config
- * option, banner field and pipeline steps follow from that.
+ * option, banner field and pipeline steps follow from that. A command feature also
+ * gets one {@code FMLServerStartingEvent} hook here ({@link CommonProxy#serverStarting}).
  */
 public class CommonProxy {
 
@@ -75,6 +78,22 @@ public class CommonProxy {
             return;
         }
         pipeline.run(context);
+    }
+
+    public void serverStarting(FMLServerStartingEvent event) {
+        if (FMLCommonHandler.instance()
+            .getSide() != Side.SERVER) {
+            return;
+        }
+        String skip = PickRankFeature.skipReason(
+            toggles.masterEnabled(),
+            toggles.featureEnabled(PickRankFeature.ID),
+            PickRankFeature.serverUtilitiesPresent());
+        if (skip != null) {
+            Patchee.LOG.info("[PickRank] {} — /pickrank not registered", skip);
+            return;
+        }
+        PickRankFeature.register(event, Patchee.LOG);
     }
 
     public void serverStarted(FMLServerStartedEvent event) {

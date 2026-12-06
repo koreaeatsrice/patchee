@@ -35,7 +35,8 @@ public final class PatcheeFeatures {
             .register(new ChestplateHoldAltitudeFeature())
             .register(new ChestplateGroundGuardFeature())
             .register(new FlightGravityCancelFeature())
-            .register(new BootsJumpBoostHoverSuppressFeature());
+            .register(new BootsJumpBoostHoverSuppressFeature())
+            .register(new PickRankFeature());
         registry.freeze();
         return registry;
     }

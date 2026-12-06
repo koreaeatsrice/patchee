@@ -29,8 +29,11 @@ The smoke job asserts these lines:
 - `[AuroraBreak] armed`
 - `[ArcticFurBreak] armed`
 - `[TeamChunkCap] armed`
+- `[PickRank] ARMED`
 - `[FinalCastleBreak] armed`
 - `[GlassBreak] Blood Arsenal is not installed - skipped`
+
+PickRank arms on the dev runtime because ServerUtilities 2.4.9 is a test-runtime dependency; a pack without ServerUtilities gets the clean skip line instead.
 
 Blood Arsenal is not on the dev runtime, so CI sees the GlassBreak skip line. The `[GlassBreak] armed ...` line only
 appears on a server that has it. The FinalCastle line is asserted in its armed form only; read the workflow before
