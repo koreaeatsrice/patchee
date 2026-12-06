@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.0] - 2026-12-06
+
+### Features
+- self-service ServerUtilities rank tags (/pickrank) ([`63f0ea0`](https://github.com/koreaeatsrice/patchee/commit/63f0ea09ee9f443b8a1280890250fb3c097a66d0))
+
+### Contributors
+
+- @koreaeatsrice
+
+**Full changelog**: https://github.com/koreaeatsrice/patchee/compare/v1.10.5...v1.11.0
+
 ## [1.10.5] - 2026-12-01
 
 ### Bug Fixes
