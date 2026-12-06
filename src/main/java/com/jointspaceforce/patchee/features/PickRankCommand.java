@@ -78,37 +78,53 @@ public final class PickRankCommand extends CommandBase {
 
         String name = player.getCommandSenderName();
         try {
-            String current = backend.currentFormat(name);
-            List<PickRank.RankChoice> choices = PickRank.earned(backend.earnedRanks(name));
-            String word = "";
-            if (args != null && args.length > 0 && args[0] != null) {
-                word = args[0].trim();
-            }
-            if (word.isEmpty() || "list".equalsIgnoreCase(word)) {
-                for (String line : PickRank.listLines(name, choices, current)) {
-                    send(player, line);
-                }
-                return;
-            }
-            PickRank.Result result = PickRank.select(name, choices, word, current);
-            if (result.ok && result.newFormat != null) {
-                if (result.newFormat.isEmpty()) {
-                    backend.reset(name);
-                } else {
-                    backend.apply(name, result.newFormat);
-                }
-            }
-            String colour = result.ok ? EnumChatFormatting.GREEN.toString() : EnumChatFormatting.RED.toString();
-            for (String line : result.messages) {
-                send(player, colour + line);
-            }
-        } catch (Exception failed) {
+            handle(name, args, message -> send(player, message));
+        } catch (Exception | LinkageError failed) {
             log.error("[PickRank] could not read or save ServerUtilities ranks for {}", name, failed);
             send(
                 player,
                 EnumChatFormatting.RED
                     + "Could not read or save your rank tags. Nothing was changed; see the server log.");
         }
+    }
+
+    /**
+     * The command's work without a Minecraft sender, so the list / pick / reset /
+     * refusal wiring can be unit-tested with a fake backend. Throws only backend
+     * failures; the caller turns those into one red line.
+     */
+    void handle(String name, String[] args, MessageSink out) throws Exception {
+        String current = backend.currentFormat(name);
+        List<PickRank.RankChoice> choices = PickRank.earned(backend.earnedRanks(name));
+        String word = "";
+        if (args != null && args.length > 0 && args[0] != null) {
+            word = args[0].trim();
+        }
+        if (word.isEmpty() || "list".equalsIgnoreCase(word)) {
+            for (String line : PickRank.listLines(name, choices, current)) {
+                out.send(line);
+            }
+            return;
+        }
+        PickRank.Result result = PickRank.select(name, choices, word, current);
+        if (result.ok && result.newFormat != null) {
+            if (result.newFormat.isEmpty()) {
+                backend.reset(name);
+            } else {
+                backend.apply(name, result.newFormat);
+            }
+        }
+        String colour = result.ok ? EnumChatFormatting.GREEN.toString() : EnumChatFormatting.RED.toString();
+        for (String line : result.messages) {
+            out.send(colour + line);
+        }
+    }
+
+    /** Receives one already-coloured chat line; the command adapter turns it into a chat component. */
+    @FunctionalInterface
+    interface MessageSink {
+
+        void send(String message);
     }
 
     /**
@@ -120,10 +136,15 @@ public final class PickRankCommand extends CommandBase {
         if (!(sender instanceof EntityPlayerMP)) {
             return null;
         }
+        return complete(((EntityPlayerMP) sender).getCommandSenderName(), args);
+    }
+
+    /** Tab completion with the failure path isolated, so a broken backend answers null instead of throwing. */
+    List<String> complete(String name, String[] args) {
         try {
-            EntityPlayerMP player = (EntityPlayerMP) sender;
-            return PickRank.completions(PickRank.earned(backend.earnedRanks(player.getCommandSenderName())), args);
-        } catch (Exception unreadable) {
+            return PickRank.completions(PickRank.earned(backend.earnedRanks(name)), args);
+        } catch (Exception | LinkageError unreadable) {
+            log.debug("[PickRank] could not read ranks for tab completion", unreadable);
             return null;
         }
     }

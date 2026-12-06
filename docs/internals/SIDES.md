@@ -48,7 +48,7 @@ if (FMLCommonHandler.instance().getSide() != Side.SERVER) {
 }
 ```
 
-Real cases: `GlassBreakFeature.java:126`, `TeamChunkCapFeature.java:145`. A client-only step checks
+Real cases: `GlassBreakFeature.java:126`, `TeamChunkCapFeature.java:145`, `PickRankFeature.steps()`. A client-only step checks
 `!= Side.CLIENT` and logs one INFO line before it returns: `LightOverlayFeature.java:127`,
 `PollutionConfigFeature.java:245`, `PollutionVisualsFeature.java:164`. `PollutionVisualsFeature.java:115` decides the side
 before it looks for GregTech, so a dedicated server logs one line and does nothing.
@@ -67,13 +67,15 @@ must not mutate server-authoritative state.
 
 ### 4. One composition root
 
-`CommonProxy` builds one feature set on both sides and branches at three points:
+`CommonProxy` builds one feature set on both sides and branches at four points:
 
 - the early pipeline runs only when `getSide() == Side.SERVER && toggles.masterEnabled()`
   (`CommonProxy.java:67`);
 - VeinConfig's live verification runs under the same condition (`CommonProxy.java:84`);
 - the self-test is scheduled when the master switch and `runSelfTest` are on (`CommonProxy.java:88`); each check
   then guards itself.
+- command registration runs only on `Side.SERVER` at `FMLServerStartingEvent`, after the master/feature switch and
+  ServerUtilities presence checks (`CommonProxy.serverStarting`, `PickRankFeature`); a client never registers it.
 
 `ClientProxy` is eight lines and overrides nothing. Its comment says a future client override must call `super`.
 Because the registry, the config and the banner are identical on both sides, a client and a server read the same

@@ -10,7 +10,9 @@ import com.jointspaceforce.patchee.core.Outcome;
 import com.jointspaceforce.patchee.core.Step;
 import com.jointspaceforce.patchee.core.reflect.Reflective;
 
+import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
+import cpw.mods.fml.relauncher.Side;
 
 /**
  * Self-service display-rank picker for ServerUtilities.
@@ -88,9 +90,17 @@ public final class PickRankFeature implements Feature {
     @Override
     public List<Step> steps() {
         // The command itself is registered at FMLServerStartingEvent, when the
-        // server exists. This step only proves at postInit that the target mod is
-        // present and that the feature was reached by the pipeline.
+        // server exists. This step proves at postInit that the target mod is
+        // present and that the feature was reached by the pipeline. On a client
+        // the step must skip: the server owns chat formatting and registration.
         return Collections.singletonList(ctx -> {
+            if (FMLCommonHandler.instance()
+                .getSide() != Side.SERVER) {
+                ctx.log()
+                    .info(
+                        "[PickRank] client - ServerUtilities rank tags are a server-side chat feature; nothing to do here");
+                return Outcome.SKIPPED;
+            }
             ctx.log()
                 .info("[PickRank] ServerUtilities ranks API found — /pickrank registers when the server starts");
             return Outcome.APPLIED;

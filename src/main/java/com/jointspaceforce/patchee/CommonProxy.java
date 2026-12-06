@@ -27,10 +27,11 @@ import cpw.mods.fml.relauncher.Side;
  * pipeline the factory builds.
  *
  * <p>
- * Nothing below this class constructs its own dependencies, and adding a feature
- * needs no change here: it is registered in
+ * Nothing below this class constructs its own dependencies, and adding an ordinary
+ * feature needs no change here: it is registered in
  * {@link com.jointspaceforce.patchee.features.PatcheeFeatures}, and its config
- * option, banner field and pipeline steps follow from that.
+ * option, banner field and pipeline steps follow from that. A command feature also
+ * gets one {@code FMLServerStartingEvent} hook here ({@link CommonProxy#serverStarting}).
  */
 public class CommonProxy {
 

@@ -33,6 +33,7 @@ import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.config.Configuration;
 
 import com.jointspaceforce.patchee.core.Toggles;
+import com.jointspaceforce.patchee.core.reflect.Reflective;
 import com.jointspaceforce.patchee.features.ArcticFurBreakFeature;
 import com.jointspaceforce.patchee.features.AuroraBreakFeature;
 import com.jointspaceforce.patchee.features.DollyFeature;
@@ -47,6 +48,7 @@ import com.jointspaceforce.patchee.features.GreenscreenHammerFeature;
 import com.jointspaceforce.patchee.features.GtppFishTrapFeature;
 import com.jointspaceforce.patchee.features.PickRank;
 import com.jointspaceforce.patchee.features.PickRankFeature;
+import com.jointspaceforce.patchee.features.ServerUtilitiesRankBackend;
 import com.jointspaceforce.patchee.features.SuperTankDecision;
 import com.jointspaceforce.patchee.features.SuperTankFeature;
 import com.jointspaceforce.patchee.features.TeamChunkCapFeature;
@@ -1211,6 +1213,7 @@ public final class SelfTest {
             }
             Object ranks = ranksClass.getField("INSTANCE")
                 .get(null);
+            boolean backendReady = new ServerUtilitiesRankBackend(new Reflective()).available();
             Map<?, ?> commands = MinecraftServer.getServer()
                 .getCommandManager()
                 .getCommands();
@@ -1225,11 +1228,13 @@ public final class SelfTest {
                     .invoke(defaultRank, PickRank.NODE);
             check(
                 "pickrank — /pickrank registered=" + registered
+                    + ", backend="
+                    + (backendReady ? "ready" : "NOT READY")
                     + ", "
                     + rankCount
                     + " rank(s), default player tag "
                     + (format == null || format.isEmpty() ? "none" : "present"),
-                registered && ranks != null && rankCount > 0);
+                registered && backendReady && ranks != null && rankCount > 0);
         } catch (Exception | LinkageError broken) {
             Patchee.LOG.error("[SelfTest] FAIL pickrank — the live check crashed", broken);
             failed++;

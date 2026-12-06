@@ -9,6 +9,7 @@ import java.util.Set;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.server.MinecraftServer;
 
+import com.jointspaceforce.patchee.Patchee;
 import com.jointspaceforce.patchee.core.reflect.Reflective;
 
 /**
@@ -37,18 +38,40 @@ public final class ServerUtilitiesRankBackend implements PickRankBackend {
 
     private Api api;
 
+    private boolean warned;
+
     public ServerUtilitiesRankBackend(Reflective reflect) {
         this.reflect = reflect;
     }
 
     @Override
     public boolean available() {
+        Api a;
         try {
-            Api a = api();
-            Object ranks = a.instance.get(null);
-            return ranks != null && Boolean.TRUE.equals(a.isActive.invoke(null));
-        } catch (Exception | LinkageError absent) {
+            a = api();
+        } catch (Exception | LinkageError broken) {
+            warnOnce(broken);
             return false;
+        }
+        try {
+            Object ranks = a.instance.get(null);
+            if (ranks == null) {
+                return false;
+            }
+            return Boolean.TRUE.equals(a.isActive.invoke(null));
+        } catch (Exception | LinkageError broken) {
+            warnOnce(broken);
+            return false;
+        }
+    }
+
+    /** Logs a renamed/missing ServerUtilities member once, instead of pretending ranks are inactive. */
+    private void warnOnce(Throwable broken) {
+        if (!warned) {
+            warned = true;
+            Patchee.LOG.warn(
+                "[PickRank] ServerUtilities ranks API is not the shape this build knows — /pickrank will refuse until it is fixed: {}",
+                broken.toString());
         }
     }
 
