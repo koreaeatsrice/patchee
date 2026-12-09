@@ -9,12 +9,12 @@ pipeline is [PIPELINE.md](PIPELINE.md); the 1.7.10 name rules are [../ops/GTNH-I
 `asm/FMLPlugin.java` is the `IFMLLoadingPlugin`. It:
 
 - declares `@IFMLLoadingPlugin.MCVersion("1.7.10")` and
-  `@IFMLLoadingPlugin.TransformerExclusions({ "com.jointspaceforce.patchee." })` (`FMLPlugin.java:54-55`), so
+  `@IFMLLoadingPlugin.TransformerExclusions({ "com.jointspaceforce.patchee." })` (`FMLPlugin.java:55-56`), so
   Patchee's own classes never pass through its transformers;
-- returns ten class names from `getASMTransformerClass()` (`FMLPlugin.java:59-69`);
+- returns ten class names from `getASMTransformerClass()` (`FMLPlugin.java:60-70`);
 - returns `null` from `getModContainerClass()`, `getSetupClass()` and `getAccessTransformerClass()`
-  (`FMLPlugin.java:72-75`, `77-80`, `103-106`);
-- runs `PollutionPreload.run(gameDirectory)` from `injectData` (`FMLPlugin.java:82-101`).
+  (`FMLPlugin.java:74-76`, `79-81`, `105-107`);
+- runs `PollutionPreload.run(gameDirectory)` from `injectData` (`FMLPlugin.java:84-102`).
 
 There is no coremod config file. Each transformer rejects every class except its target with a string comparison.
 The built jar declares the entry in its manifest as `FMLCorePlugin: com.jointspaceforce.patchee.asm.FMLPlugin`,
