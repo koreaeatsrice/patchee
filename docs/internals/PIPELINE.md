@@ -138,7 +138,7 @@ The composition root picks one of each (`CommonProxy.java:51-52`). A feature nev
 ## Startup, in order
 
 1. `FMLPlugin` is constructed; `injectData` runs `PollutionPreload` (`asm/FMLPlugin.java:80-98`).
-2. Classes load through the nine transformers, in registration order.
+2. Classes load through the ten transformers, in registration order.
 3. `preInit`: load config, snapshot `Toggles`, build context, build both pipelines, log the banner, run the early
    pipeline when the master switch is on and the side is `SERVER` (`CommonProxy.java:43-70`).
 4. `postInit`: master switch off means one INFO line (`CommonProxy.java:72-77`); on means the normal pipeline runs.

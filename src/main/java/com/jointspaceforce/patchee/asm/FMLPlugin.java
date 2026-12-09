@@ -14,7 +14,7 @@ import cpw.mods.fml.relauncher.IFMLLoadingPlugin;
  * class loader.
  *
  * <p>
- * Nine tweaks have to change another mod's class bytes while those bytes load,
+ * Ten tweaks have to change another mod's class bytes while those bytes load,
  * which is a coremod's job: the F7 light overlay rewrites NEI's comparison
  * constants on the client, TeamChunkCap clamps ServerUtilities' team chunk
  * limits on the server, FinalCastleBreak
@@ -33,7 +33,9 @@ import cpw.mods.fml.relauncher.IFMLLoadingPlugin;
  * handshake step so the Super Tank fix only clears debuffs for clients that run
  * Patchee, and GtppFishTrap replaces GT++
  * {@code ContainerFishTrap}'s no-op {@code transferStackInSlot} with a working
- * shift-click.
+ * shift-click. BogoSorterTeamWallet renames BogoSorter's team-wallet read to the
+ * field Vending Machine 0.4.105 ships, so coin drop-off does not crash on
+ * GT:NH 2.9.2; it turns itself off once BogoSorter reads the new field.
  *
  * <p>
  * {@link #injectData(Map)} also runs Patchee's one config write as early as a coremod can:
@@ -47,7 +49,8 @@ import cpw.mods.fml.relauncher.IFMLLoadingPlugin;
  * There is deliberately no coremod config and nothing else here: each
  * transformer ignores every class except its own target(s), so an absent NEI
  * (every server), an absent ServerUtilities, an absent Twilight Forest, an absent
- * GT++ or an absent IC2 costs one string comparison per class.
+ * GT++, an absent IC2, or an absent BogoSorter or Vending Machine costs one string
+ * comparison per class.
  */
 @IFMLLoadingPlugin.MCVersion("1.7.10")
 @IFMLLoadingPlugin.TransformerExclusions({ "com.jointspaceforce.patchee." })
@@ -63,7 +66,8 @@ public class FMLPlugin implements IFMLLoadingPlugin {
             "com.jointspaceforce.patchee.asm.GraviSuiteFlightTransformer",
             "com.jointspaceforce.patchee.asm.FlightGravityTransformer",
             "com.jointspaceforce.patchee.asm.BootsJumpBoostTransformer",
-            "com.jointspaceforce.patchee.asm.HandshakeModListTransformer" };
+            "com.jointspaceforce.patchee.asm.HandshakeModListTransformer",
+            "com.jointspaceforce.patchee.asm.BogoSorterTeamWalletTransformer" };
     }
 
     @Override

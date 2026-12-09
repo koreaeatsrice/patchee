@@ -33,6 +33,10 @@ A server-side GT:NH (1.7.10) mod that fixes other mods at load time without touc
 - **GregTech pollution settings** — stays on, but the four effect limits are maxed, so no downsides.
 - **IC2 and GraviSuite jetpacks** — the Quantum rises and sinks at 5.75 blocks a second, halfway between Advanced Nano's 4 and creative's 7.5.
 
+## Bug fixes
+
+- **BogoSorter team wallet** — on GT:NH 2.9.2, coin drop-off crashes because BogoSorter reads a renamed Vending Machine field; this remaps that read. It turns itself off once BogoSorter is fixed.
+
 ## Install
 
 1. Download `patchee-<version>.jar` from [Releases](https://github.com/koreaeatsrice/patchee/releases). Take the plain jar, not `-dev`.
