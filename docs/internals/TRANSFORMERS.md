@@ -1,6 +1,6 @@
 # Bytecode transformers
 
-For an implementer changing `asm/` or adding a class-load patch. It covers the coremod entry, the nine transformers,
+For an implementer changing `asm/` or adding a class-load patch. It covers the coremod entry, the ten transformers,
 the contract every one follows, and the class-load-order rules that decide what a transformer can know. The runtime
 pipeline is [PIPELINE.md](PIPELINE.md); the 1.7.10 name rules are [../ops/GTNH-INTERNALS.md](../ops/GTNH-INTERNALS.md).
 
@@ -9,18 +9,18 @@ pipeline is [PIPELINE.md](PIPELINE.md); the 1.7.10 name rules are [../ops/GTNH-I
 `asm/FMLPlugin.java` is the `IFMLLoadingPlugin`. It:
 
 - declares `@IFMLLoadingPlugin.MCVersion("1.7.10")` and
-  `@IFMLLoadingPlugin.TransformerExclusions({ "com.jointspaceforce.patchee." })` (`FMLPlugin.java:52-53`), so
+  `@IFMLLoadingPlugin.TransformerExclusions({ "com.jointspaceforce.patchee." })` (`FMLPlugin.java:55-56`), so
   Patchee's own classes never pass through its transformers;
-- returns nine class names from `getASMTransformerClass()` (`FMLPlugin.java:57-66`);
+- returns ten class names from `getASMTransformerClass()` (`FMLPlugin.java:60-70`);
 - returns `null` from `getModContainerClass()`, `getSetupClass()` and `getAccessTransformerClass()`
-  (`FMLPlugin.java:70-72`, `75-77`, `101-103`);
-- runs `PollutionPreload.run(gameDirectory)` from `injectData` (`FMLPlugin.java:80-98`).
+  (`FMLPlugin.java:74-76`, `79-81`, `105-107`);
+- runs `PollutionPreload.run(gameDirectory)` from `injectData` (`FMLPlugin.java:84-102`).
 
 There is no coremod config file. Each transformer rejects every class except its target with a string comparison.
 The built jar declares the entry in its manifest as `FMLCorePlugin: com.jointspaceforce.patchee.asm.FMLPlugin`,
 written by the GTNH build from `coreModClass` in `gradle.properties`.
 
-## The nine
+## The ten
 
 | Transformer | Target | Patch class | Sites | Change |
 |---|---|---|---|---|
@@ -33,10 +33,18 @@ written by the GTNH build from `coreModClass` in `gradle.properties`.
 | `FishTrapShiftClickTransformer` | `gtPlusPlus.core.container.ContainerFishTrap` | `features/FishTrapShiftClick` | one method, `func_82846_b` / `transferStackInSlot` | Replaces the whole method body with a call to the Patchee hook; GT++'s original body never calls `Container.mergeItemStack`, so it is a no-op for movement. Config-gated at class load by `enableGtppFishTrap`. |
 | `FlightGravityTransformer` | `micdoodle8.mods.galacticraft.core.util.WorldUtil` | `features/FlightGravityPatch` | `SITE_COUNT = 1` | Replaces the pull `getGravityForEntity(Entity)` returns with the Overworld's `0.08` while the player is off the ground with hover flight engaged. One `ALOAD 0 / INVOKESTATIC / IFEQ` insert after the provider test's `ifeq`, returning `0.08` on the taken path; the Overworld, Nether and End jump past it. Switch: `enableFlightGravityCancel`. |
 | `BootsJumpBoostTransformer` | `thaumcraft.common.lib.events.EventHandlerEntity` | `features/BootsJumpBoostPatch` | `SITE_COUNT = 1` | Swaps the `0.2750000059604645d` added to `motionY` in `playerJumps(LivingJumpEvent)` for a hook call that answers `0.0` while hover mode is on and the literal otherwise. Switch: `enableBootsJumpBoostHoverSuppress`. |
+| `BogoSorterTeamWalletTransformer` | `com.cleanroommc.bogosorter.compat.VendingMachineCompat` | `features/BogoSorterTeamWalletPatch` | one `GETFIELD` in `canUseTeamWallet` | Renames the `soloTeam` read to `allowSoloTeamWallet`, but only when the shipped `VMConfig$TeamSettings.class` declares the new field and no longer declares the old one. No method added or removed; frames kept. No `Feature` and no config key: it reads only the master switch. |
 
 `GraviSuiteFlightTransformer` has no `Feature` class. It reads the three chestplate switches through
 `ChestplateFlightSettings.current()` (`GraviSuiteFlightTransformer.java:74-85`), so the three registered
 `Chestplate*Feature` classes are its config and banner surface. That is why the banner has no `graviSuite` field.
+
+`BogoSorterTeamWalletTransformer` has no `Feature` either, and no config key: it reads only the master `enabled`
+key through `BogoSorterTeamWalletSettings`, because BogoSorter's class loads before Forge's config exists. It
+renames one field read, `soloTeam` to `allowSoloTeamWallet`, after reading the shipped
+`com/cubefury/vendingmachine/VMConfig$TeamSettings.class` with ASM. If that class still declares `soloTeam`, does
+not declare the new field, or is absent, the bytes are returned untouched; an already-renamed read is reported as
+upstream-fixed and the hotfix stays inactive.
 
 ### What the handshake patch does
 

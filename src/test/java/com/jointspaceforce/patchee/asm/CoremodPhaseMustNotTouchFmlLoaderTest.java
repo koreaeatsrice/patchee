@@ -12,6 +12,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.jointspaceforce.patchee.features.BogoSorterTeamWalletPatch;
+import com.jointspaceforce.patchee.features.BogoSorterTeamWalletSettings;
 import com.jointspaceforce.patchee.features.PollutionPreload;
 
 /**
@@ -41,6 +43,21 @@ class CoremodPhaseMustNotTouchFmlLoaderTest {
     @Test
     void fmlPluginDoesNotReferenceFmlLoader() throws IOException {
         assertNoFmlLoader("FMLPlugin", bytesOf(FMLPlugin.class));
+    }
+
+    @Test
+    void bogoSorterTeamWalletTransformerDoesNotReferenceFmlLoader() throws IOException {
+        assertNoFmlLoader("BogoSorterTeamWalletTransformer", bytesOf(BogoSorterTeamWalletTransformer.class));
+    }
+
+    @Test
+    void bogoSorterTeamWalletPatchDoesNotReferenceFmlLoader() throws IOException {
+        assertNoFmlLoader("BogoSorterTeamWalletPatch", bytesOf(BogoSorterTeamWalletPatch.class));
+    }
+
+    @Test
+    void bogoSorterTeamWalletSettingsDoesNotReferenceFmlLoader() throws IOException {
+        assertNoFmlLoader("BogoSorterTeamWalletSettings", bytesOf(BogoSorterTeamWalletSettings.class));
     }
 
     private static void assertNoFmlLoader(String owner, byte[] classBytes) {

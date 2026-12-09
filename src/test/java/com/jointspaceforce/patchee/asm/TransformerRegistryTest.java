@@ -20,17 +20,20 @@ import org.junit.jupiter.api.Test;
  * {@code FMLPlugin.getASMTransformerClass()} is a string array, so a typo or a forgotten
  * entry fails silently at runtime — FML either loads a class that is not there or never
  * calls the transformer at all. These tests read the same array FML reads and pin its shape:
- * exactly nine names, both flight-gravity transformers among them, no duplicates, and every
- * name resolvable through {@link Class#forName(String)} on the test classpath.
+ * exactly ten names, both flight-gravity transformers and the BogoSorter hotfix among them,
+ * no duplicates, and every name resolvable through {@link Class#forName(String)} on the test
+ * classpath.
  */
 class TransformerRegistryTest {
 
-    /** The nine tweaks {@link FMLPlugin} registers, as the coremod Javadoc lists them. */
-    private static final int TRANSFORMER_COUNT = 9;
+    /** The ten tweaks {@link FMLPlugin} registers, as the coremod Javadoc lists them. */
+    private static final int TRANSFORMER_COUNT = 10;
 
     private static final String FLIGHT_GRAVITY = "com.jointspaceforce.patchee.asm.FlightGravityTransformer";
 
     private static final String BOOTS_JUMP_BOOST = "com.jointspaceforce.patchee.asm.BootsJumpBoostTransformer";
+
+    private static final String BOGOSORTER_TEAM_WALLET = "com.jointspaceforce.patchee.asm.BogoSorterTeamWalletTransformer";
 
     private static List<String> registered() {
         String[] names = new FMLPlugin().getASMTransformerClass();
@@ -39,8 +42,8 @@ class TransformerRegistryTest {
     }
 
     @Test
-    void exactlyNineTransformersAreRegistered() {
-        assertEquals(TRANSFORMER_COUNT, registered().size(), "the registry must hold nine names: " + registered());
+    void exactlyTenTransformersAreRegistered() {
+        assertEquals(TRANSFORMER_COUNT, registered().size(), "the registry must hold ten names: " + registered());
     }
 
     @Test
@@ -48,6 +51,12 @@ class TransformerRegistryTest {
         List<String> names = registered();
         assertTrue(names.contains(FLIGHT_GRAVITY), FLIGHT_GRAVITY + " is missing from " + names);
         assertTrue(names.contains(BOOTS_JUMP_BOOST), BOOTS_JUMP_BOOST + " is missing from " + names);
+    }
+
+    @Test
+    void theBogoSorterTeamWalletHotfixIsRegistered() {
+        List<String> names = registered();
+        assertTrue(names.contains(BOGOSORTER_TEAM_WALLET), BOGOSORTER_TEAM_WALLET + " is missing from " + names);
     }
 
     @Test
