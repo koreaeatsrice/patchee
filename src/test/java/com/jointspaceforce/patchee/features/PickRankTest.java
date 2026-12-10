@@ -41,6 +41,15 @@ class PickRankTest {
     }
 
     @Test
+    void ranksWithoutTheirOwnLocalFormatAreNotOffered() {
+        List<PickRank.RankChoice> choices = PickRank
+            .earned(Arrays.asList(rank("novice", 100, ""), rank("vip", 200, "&e[VIP] {name}")));
+
+        assertEquals(1, choices.size());
+        assertEquals("vip", choices.get(0).id);
+    }
+
+    @Test
     void anEmptyListSaysSo() {
         List<String> lines = PickRank.listLines("Steve", Collections.<PickRank.RankChoice>emptyList(), "");
         assertTrue(

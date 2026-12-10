@@ -1,6 +1,6 @@
 # Settings — `config/patchee.cfg`
 
-Patchee has **one** settings file. Everything can be turned on or off there.
+Patchee has **one** settings file. Each feature has its own switch there, plus the master `enabled` switch. Temporary bug fixes (listed under `## Bug fixes` in the README) have no per-feature switch and run whenever `enabled` is on.
 
 It appears after the first start, at:
 

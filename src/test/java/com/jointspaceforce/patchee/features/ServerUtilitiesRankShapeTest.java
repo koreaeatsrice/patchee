@@ -47,15 +47,40 @@ class ServerUtilitiesRankShapeTest {
         assertTrue(hasMethod(rank, "getPriority", "()I"), "Rank.getPriority");
         assertTrue(hasMethod(rank, "getActualParents", "()Ljava/util/Set;"), "Rank.getActualParents");
         assertTrue(
-            hasMethod(rank, "getPermission", "(Ljava/lang/String;)Ljava/lang/String;"),
-            "Rank.getPermission(String)");
-        assertTrue(
             hasMethod(rank, "getLocalPermission", "(Ljava/lang/String;)Ljava/lang/String;"),
             "Rank.getLocalPermission(String)");
         assertTrue(
             hasMethod(rank, "setPermission", "(Ljava/lang/String;Ljava/lang/Object;)Lserverutils/ranks/Rank$Entry;"),
             "Rank.setPermission(String,Object)");
         assertTrue(hasMethod(rank, "clearCache", "()V"), "Rank.clearCache");
+    }
+
+    /**
+     * The members the chat-name cache clear and the {@code override_chat} gate
+     * use: the ranks universe, its per-player lookup, both cache clears and the
+     * config flag.
+     */
+    @Test
+    void theChatCacheAndOverrideChatMembersExistInTheDevServerUtilitiesJar() throws IOException {
+        ClassNode ranks = read(RANKS);
+        ClassNode universe = read("serverutils/lib/data/Universe.class");
+        ClassNode forgePlayer = read("serverutils/lib/data/ForgePlayer.class");
+        ClassNode config = read("serverutils/ServerUtilitiesConfig.class");
+        ClassNode ranksConfig = read("serverutils/ServerUtilitiesConfig$RanksConfig.class");
+        Assumptions.assumeTrue(
+            ranks != null && universe != null && forgePlayer != null && config != null && ranksConfig != null,
+            "ServerUtilities is not on the test runtime");
+
+        assertTrue(hasField(ranks, "universe", "Lserverutils/lib/data/Universe;"), "Ranks.universe");
+        assertTrue(
+            hasMethod(universe, "getPlayer", "(Lcom/mojang/authlib/GameProfile;)Lserverutils/lib/data/ForgePlayer;"),
+            "Universe.getPlayer(GameProfile)");
+        assertTrue(hasMethod(universe, "clearCache", "()V"), "Universe.clearCache");
+        assertTrue(hasMethod(forgePlayer, "clearCache", "()V"), "ForgePlayer.clearCache");
+        assertTrue(
+            hasField(config, "ranks", "Lserverutils/ServerUtilitiesConfig$RanksConfig;"),
+            "ServerUtilitiesConfig.ranks");
+        assertTrue(hasField(ranksConfig, "override_chat", "Z"), "RanksConfig.override_chat");
     }
 
     private static ClassNode read(String resource) throws IOException {

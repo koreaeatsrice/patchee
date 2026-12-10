@@ -113,15 +113,16 @@ import cpw.mods.fml.common.event.FMLServerStartingEvent;
  * ({@link com.jointspaceforce.patchee.features.PickRankFeature}).
  *
  * <p>
- * Most fixes are reflection-based against verified runtime names. Seven of them
+ * Most fixes are reflection-based against verified runtime names. Ten of them
  * cannot be, because the thing to change lives inside another mod's compiled
  * method with no hook and no config key: the F7 overlay comparison constant
  * (NEI), ServerUtilities' team-limit return value, Twilight Forest's castle and
  * thorn call sites, IC2's Quantum Chestplate flight edits, GraviSuite's
- * Advanced Jetpack flight edits, the GT++ fish-trap shift-click stub and the
- * entry of FML's handshake mod-list step
- * (for the Super Tank fix). For those seven, Patchee's coremod rewrites the
- * class bytes as they load — see
+ * Advanced Jetpack flight edits, Galacticraft's planet pull (which cancels
+ * flight gravity), Thaumcraft's Boots of the Traveler jump impulse, the GT++
+ * fish-trap shift-click stub, the entry of FML's handshake mod-list step (for
+ * the Super Tank fix) and BogoSorter's team-wallet field read. For those ten,
+ * Patchee's coremod rewrites the class bytes as they load — see
  * {@link com.jointspaceforce.patchee.asm.FMLPlugin} and
  * {@code tools/matcher-check}. Four fixes are partly seen on the client (the F7
  * overlay, the break speeds, the Fish Trap's middle-click sort and the Super
