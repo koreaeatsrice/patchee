@@ -7,7 +7,7 @@ what the workflow does, and the draft-versus-published rule. Staging the jar is
 ## The version is the tag
 
 There is no version file. `gradle.properties` sets `generateGradleTokenClass = com.jointspaceforce.patchee.Tags`
-and `gradleTokenVersion = VERSION`; `Patchee.java:117` uses `version = Tags.VERSION`. The GTNH build convention
+and `gradleTokenVersion = VERSION`; `Patchee.java:136` uses `version = Tags.VERSION`. The GTNH build convention
 derives `VERSION` from `git describe`, so the tag is the version.
 
 Tags are `vMAJOR.MINOR.PATCH`. `parse_semver` rejects anything else, and `last_tag` skips a non-semver tag instead

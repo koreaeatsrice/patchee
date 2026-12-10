@@ -33,7 +33,7 @@ grep -rn "SimpleNetworkWrapper\|NetworkRegistry\|IMessage\|IPacket" src/main/jav
 
 It must print nothing. The plain word `network` does appear, in FML's own handshake classes the Super Tank patch
 reads (`cpw/mods/fml/common/network/...`) and in a comment naming IC2's own packet
-(`features/ChestplateHoverLiftFeature.java:35`); none of those is a channel Patchee registers.
+(`features/ChestplateHoverLiftFeature.java:39`); none of those is a channel Patchee registers.
 
 If a feature seems to need a packet, the design is wrong. Either the server can do it alone, or it is a client-only
 cosmetic and needs no server data.
@@ -70,9 +70,9 @@ must not mutate server-authoritative state.
 `CommonProxy` builds one feature set on both sides and branches at four points:
 
 - the early pipeline runs only when `getSide() == Side.SERVER && toggles.masterEnabled()`
-  (`CommonProxy.java:67`);
-- VeinConfig's live verification runs under the same condition (`CommonProxy.java:84`);
-- the self-test is scheduled when the master switch and `runSelfTest` are on (`CommonProxy.java:88`); each check
+  (`CommonProxy.java:70`);
+- VeinConfig's live verification runs under the same condition (`CommonProxy.java:103`);
+- the self-test is scheduled when the master switch and `runSelfTest` are on (`CommonProxy.java:107`); each check
   then guards itself.
 - command registration runs only on `Side.SERVER` at `FMLServerStartingEvent`, after the master/feature switch and
   ServerUtilities presence checks (`CommonProxy.serverStarting`, `PickRankFeature`); a client never registers it.

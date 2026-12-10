@@ -51,7 +51,7 @@ Players join with nothing. On a client that runs Patchee the tank debuffs are go
 
 ## Config
 
-Each feature has its own switch in `config/patchee.cfg`, plus a master switch. Keys, defaults and caveats: [docs/SETTINGS.md](docs/SETTINGS.md).
+Each feature has its own switch in `config/patchee.cfg`, plus the master `enabled` switch. The temporary bug fixes under [Bug fixes](#bug-fixes) have no per-feature switch; they run while `enabled` is on. Keys, defaults and caveats: [docs/SETTINGS.md](docs/SETTINGS.md).
 
 ## Docs
 

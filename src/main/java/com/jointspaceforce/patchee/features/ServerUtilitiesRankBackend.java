@@ -11,6 +11,7 @@ import net.minecraft.server.MinecraftServer;
 
 import com.jointspaceforce.patchee.Patchee;
 import com.jointspaceforce.patchee.core.reflect.Reflective;
+import com.mojang.authlib.GameProfile;
 
 /**
  * The live ServerUtilities ranks adapter, reached by reflection.
@@ -22,16 +23,23 @@ import com.jointspaceforce.patchee.core.reflect.Reflective;
  * ServerUtilities 2.5.4 shape is {@code Ranks.INSTANCE},
  * {@code Ranks.isActive()}, {@code Ranks.getPlayerRank(EntityPlayer)},
  * {@code Rank.getId()}, {@code Rank.getPriority()},
- * {@code PlayerRank.getActualParents()}, {@code Rank.getPermission(String)},
- * {@code Rank.getLocalPermission(String)}, {@code Rank.setPermission(String,
- * Object)}, {@code Rank.clearCache()} and {@code Ranks.clearCache()} /
- * {@code Ranks.save()}.
+ * {@code PlayerRank.getActualParents()}, {@code Rank.getLocalPermission(String)},
+ * {@code Rank.setPermission(String, Object)}, {@code Rank.clearCache()},
+ * {@code Ranks.clearCache()} / {@code Ranks.save()}, {@code Ranks.universe},
+ * {@code Universe.getPlayer(GameProfile)} and {@code Universe.clearCache()}.
+ *
+ * <p>
+ * {@link #earnedRanks(String)} reads the LOCAL permission, so a rank that only
+ * inherits its parent's tag is not offered as a choice of its own. The feature
+ * is also refused while {@code ServerUtilitiesConfig.ranks.override_chat} is
+ * off, because ServerUtilities would then ignore the saved format.
  */
 public final class ServerUtilitiesRankBackend implements PickRankBackend {
 
     private static final String RANKS_CLASS = "serverutils.ranks.Ranks";
     private static final String RANK_CLASS = "serverutils.ranks.Rank";
-    /** Rank.getPermission(String) returns the inherited value; used for the tag preview. */
+    private static final String CONFIG_CLASS = "serverutils.ServerUtilitiesConfig";
+    /** Rank.getLocalPermission(String) is the rank's own value; used for the tag preview. */
     private static final String FORMAT_NODE = PickRank.NODE;
 
     private final Reflective reflect;
@@ -58,10 +66,49 @@ public final class ServerUtilitiesRankBackend implements PickRankBackend {
             if (ranks == null) {
                 return false;
             }
-            return Boolean.TRUE.equals(a.isActive.invoke(null));
+            boolean active = Boolean.TRUE.equals(a.isActive.invoke(null));
+            return isUsable(active, chatOverrideEnabled());
         } catch (Exception | LinkageError broken) {
             warnOnce(broken);
             return false;
+        }
+    }
+
+    /** True only when ServerUtilities ranks are on AND ServerUtilities will honour the saved format. */
+    static boolean isUsable(boolean ranksActive, boolean chatOverrideEnabled) {
+        return ranksActive && chatOverrideEnabled;
+    }
+
+    /**
+     * Whether {@code ServerUtilitiesConfig.ranks.override_chat} is on. A missing
+     * or broken config is treated as on, so an older ServerUtilities still gets
+     * the feature instead of silently losing it.
+     */
+    private boolean chatOverrideEnabled() {
+        Class<?> config = reflect.find(CONFIG_CLASS);
+        if (config == null) {
+            return true;
+        }
+        try {
+            return overrideChatEnabled(
+                config.getField("ranks")
+                    .get(null));
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException broken) {
+            return true;
+        }
+    }
+
+    /** Reads {@code override_chat} from the ranks config; fail-open on any missing shape. */
+    static boolean overrideChatEnabled(Object ranksConfig) {
+        if (ranksConfig == null) {
+            return true;
+        }
+        try {
+            return ranksConfig.getClass()
+                .getField("override_chat")
+                .getBoolean(ranksConfig);
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException broken) {
+            return true;
         }
     }
 
@@ -85,7 +132,7 @@ public final class ServerUtilitiesRankBackend implements PickRankBackend {
             for (Object parent : parents) {
                 String id = (String) a.getId.invoke(parent);
                 int priority = (Integer) a.getPriority.invoke(parent);
-                String format = (String) a.getPermission.invoke(parent, FORMAT_NODE);
+                String format = (String) a.getLocalPermission.invoke(parent, FORMAT_NODE);
                 raw.add(new PickRank.RankChoice(id, priority, format));
             }
         }
@@ -104,16 +151,54 @@ public final class ServerUtilitiesRankBackend implements PickRankBackend {
     public void apply(String playerName, String format) throws Exception {
         Api a = api();
         Object ranks = ranks(a);
-        Object playerRank = playerRank(playerName, a);
+        EntityPlayer player = onlinePlayer(playerName);
+        Object playerRank = a.getPlayerRank.invoke(ranks, player);
         a.setPermission.invoke(playerRank, FORMAT_NODE, format == null ? "" : format);
         a.rankClearCache.invoke(playerRank);
         a.ranksClearCache.invoke(ranks);
         a.save.invoke(ranks);
+        clearChatNameCache(ranks, player.getGameProfile());
     }
 
     @Override
     public void reset(String playerName) throws Exception {
         apply(playerName, "");
+    }
+
+    /**
+     * Drops ServerUtilities' cached chat name for one player, so the new format
+     * shows on the next chat line instead of after a rejoin. Older/newer shapes
+     * that lack the fields are answered with {@code false}, never a crash.
+     *
+     * @return true when a cache was cleared
+     */
+    static boolean clearChatNameCache(Object ranks, GameProfile profile) {
+        if (ranks == null) {
+            return false;
+        }
+        try {
+            Object universe = ranks.getClass()
+                .getField("universe")
+                .get(ranks);
+            if (universe == null) {
+                return false;
+            }
+            Object forgePlayer = universe.getClass()
+                .getMethod("getPlayer", GameProfile.class)
+                .invoke(universe, profile);
+            if (forgePlayer != null) {
+                forgePlayer.getClass()
+                    .getMethod("clearCache")
+                    .invoke(forgePlayer);
+            } else {
+                universe.getClass()
+                    .getMethod("clearCache")
+                    .invoke(universe);
+            }
+            return true;
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException broken) {
+            return false;
+        }
     }
 
     private Api api() throws Exception {
@@ -141,11 +226,16 @@ public final class ServerUtilitiesRankBackend implements PickRankBackend {
 
     private Object playerRank(String playerName, Api a) throws Exception {
         Object ranks = ranks(a);
+        return a.getPlayerRank.invoke(ranks, onlinePlayer(playerName));
+    }
+
+    /** The online player with this command name, or a hard failure — ServerUtilities keys its data by the entity. */
+    private static EntityPlayer onlinePlayer(String playerName) {
         EntityPlayer player = findPlayer(playerName);
         if (player == null) {
             throw new IllegalStateException("player is not online: " + playerName);
         }
-        return a.getPlayerRank.invoke(ranks, player);
+        return player;
     }
 
     /** The online player with this command name; ServerUtilities keys its data by the entity. */
@@ -176,7 +266,6 @@ public final class ServerUtilitiesRankBackend implements PickRankBackend {
         private final Method getId;
         private final Method getPriority;
         private final Method actualParents;
-        private final Method getPermission;
         private final Method getLocalPermission;
         private final Method setPermission;
         private final Method rankClearCache;
@@ -190,7 +279,6 @@ public final class ServerUtilitiesRankBackend implements PickRankBackend {
             this.getId = rank.getMethod("getId");
             this.getPriority = rank.getMethod("getPriority");
             this.actualParents = rank.getMethod("getActualParents");
-            this.getPermission = rank.getMethod("getPermission", String.class);
             this.getLocalPermission = rank.getMethod("getLocalPermission", String.class);
             this.setPermission = rank.getMethod("setPermission", String.class, Object.class);
             this.rankClearCache = rank.getMethod("clearCache");
