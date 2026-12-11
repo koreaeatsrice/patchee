@@ -28,10 +28,10 @@ public final class FlintBlockCompressorRecipeShape {
     /** How many flint one block consumes. */
     public static final int FLINT_PER_BLOCK = 9;
 
-    /** How long one craft takes, in ticks (15 seconds, like the pack's block recipes). */
+    /** How long one craft takes: 300 ticks, 15 seconds. */
     public static final int DURATION_TICKS = 300;
 
-    /** The recipe's EU/t: 2 EU/t, the ULV/steam Compressor tier the pack's block recipes use. */
+    /** The recipe's EU/t: 2 EU/t, the ULV / steam Compressor tier. */
     public static final int EUT = 2;
 
     private FlintBlockCompressorRecipeShape() {}
