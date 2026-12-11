@@ -48,9 +48,9 @@ public final class FlintBlockCompressorRecipeFeature implements Feature {
     @Override
     public String description() {
         return "Feature: adds the GregTech Compressor recipe for Chisel's Block of Flint - 9 flint -> 1 "
-            + "chisel:flintBlock (metadata 0) at 2 EU/t for 300 ticks, the same 9-items-into-one-block recipe "
-            + "the pack uses for metal blocks. Chisel ships the block but no recipe. Needs GregTech and Chisel "
-            + "(both ship with GT:NH). true = the recipe works. false = no recipe is added.";
+            + "chisel:flintBlock (metadata 0) at 2 EU/t for 300 ticks. Chisel ships the block but no "
+            + "recipe. Needs GregTech and Chisel (both ship with GT:NH). true = the recipe works. "
+            + "false = no recipe is added.";
     }
 
     @Override

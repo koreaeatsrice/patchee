@@ -79,7 +79,7 @@ Pollution itself keeps running in full on the server: production, accumulation, 
 
 ## Flint block compressor
 
-Nine vanilla flint compress into one Chisel Block of Flint (`chisel:flintBlock`, metadata 0) in a GregTech Compressor, at 2 EU/t for 300 ticks (15 seconds): the same nine-items-into-one-block recipe the pack gives every metal block. Chisel ships the block but registers no recipe for it, so before this feature the Block of Flint could not be made. The feature only adds; it never changes Chisel's or GregTech's own recipes, and it reads the Compressor map first so a second copy is never added. Needs GregTech and Chisel (both ship with GT:NH). A server-only install still crafts it; a client that has Patchee also drops the NEI recipe cache so the recipe shows up in NEI. Switch: `enableFlintBlockCompressorRecipe`.
+Nine vanilla flint compress into one Chisel Block of Flint (`chisel:flintBlock`, metadata 0) in a GregTech Compressor, at 2 EU/t for 300 ticks (15 seconds). Chisel ships the block but registers no recipe for it, so before this feature the Block of Flint could not be made. The feature only adds; it never changes Chisel's or GregTech's own recipes, and it reads the Compressor map first so a second copy is never added. Needs GregTech and Chisel (both ship with GT:NH). A server-only install still crafts it; a client that has Patchee also drops the NEI recipe cache so the recipe shows up in NEI. Switch: `enableFlintBlockCompressorRecipe`.
 
 ## Fish Trap
 

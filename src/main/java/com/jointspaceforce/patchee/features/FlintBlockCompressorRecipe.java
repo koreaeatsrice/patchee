@@ -24,9 +24,9 @@ import gregtech.api.util.GTRecipe;
  * <p>
  * Chisel registers the block ({@code chisel:flintBlock}) with five metadata
  * variants but no recipe, so on GT:NH the Block of Flint (metadata 0) could not
- * be made. This class adds the pack's standard nine-items-into-one-block
- * Compressor recipe, the same shape and numbers the pack uses for every metal
- * block: 9 flint in, 1 block out, 2 EU/t, 300 ticks.
+ * be made. This class adds a Compressor recipe with the pack's usual
+ * nine-items-into-one-block numbers: 9 flint in, 1 block out, 2 EU/t, 300
+ * ticks.
  *
  * <p>
  * This is one of two Patchee classes that link against GregTech (the other is
@@ -41,9 +41,11 @@ import gregtech.api.util.GTRecipe;
  *
  * <p>
  * The recipe is added at most once: the Compressor map is read first, and a
- * recipe with the same inputs and output is left alone. On a physical client the
- * same recipe is registered locally so NEI can show it, and GregTech's NEI cache
- * is dropped exactly the way {@link EnrichedFertilizerRecipe} does it.
+ * recipe with the same inputs and output is left alone, whatever its EU/t or
+ * duration, so a duplicate is never added next to another mod's copy. On a
+ * physical client the same recipe is registered locally so NEI can show it, and
+ * GregTech's NEI cache is dropped exactly the way
+ * {@link EnrichedFertilizerRecipe} does it.
  */
 public final class FlintBlockCompressorRecipe {
 
@@ -69,7 +71,8 @@ public final class FlintBlockCompressorRecipe {
             return Outcome.FAILED;
         }
         ItemStack expectedOutput = new ItemStack(flintBlock, 1, FlintBlockCompressorRecipeShape.FLINT_BLOCK_META);
-        if (countMatches(RecipeMaps.compressorRecipes.getAllRecipes(), expectedOutput) > 0) {
+        Collection<GTRecipe> existing = RecipeMaps.compressorRecipes.getAllRecipes();
+        if (countMatches(existing, expectedOutput) > 0) {
             ctx.log()
                 .info("[FlintBlockCompressorRecipe] recipe is already present - nothing to add");
             return Outcome.SKIPPED;
@@ -143,12 +146,12 @@ public final class FlintBlockCompressorRecipe {
     }
 
     /**
-     * The post-boot self-check: read the Compressor recipe map back and prove
-     * the 9-flint -> Block of Flint recipe is there with the expected tuning.
-     * Returns {@code null} when Chisel is absent (nothing to check); otherwise a
-     * one-line string starting with {@code "PASS "} or {@code "FAIL "}. Never
-     * throws - a self-check that crashes the server would be worse than the
-     * problem it reports.
+     * The post-boot self-check: read the Compressor recipe map back, prove a
+     * 9-flint -> Block of Flint recipe is there, and report the EU/t and
+     * duration that recipe actually carries. Returns {@code null} when Chisel is
+     * absent (nothing to check); otherwise a one-line string starting with
+     * {@code "PASS "} or {@code "FAIL "}. Never throws - a self-check that
+     * crashes the server would be worse than the problem it reports.
      */
     public static String selfTest() {
         try {
@@ -162,13 +165,18 @@ public final class FlintBlockCompressorRecipe {
                 return "FAIL the flint block compressor recipe cannot be checked: chisel:flintBlock is missing";
             }
             ItemStack expectedOutput = new ItemStack(flintBlock, 1, FlintBlockCompressorRecipeShape.FLINT_BLOCK_META);
-            int matches = countExact(RecipeMaps.compressorRecipes.getAllRecipes(), expectedOutput);
-            if (matches >= 1) {
-                return "PASS the flint block compressor recipe is present in compressorRecipes (" + matches
-                    + " match(es)): 9 flint -> 1 Chisel Block of Flint at 2 EU/t, 300 ticks";
+            Collection<GTRecipe> recipes = RecipeMaps.compressorRecipes.getAllRecipes();
+            int matches = countMatches(recipes, expectedOutput);
+            if (matches == 0) {
+                return "FAIL the flint block compressor recipe was not found in compressorRecipes";
             }
-            return "FAIL the flint block compressor recipe was not found in compressorRecipes: " + matches
-                + " match(es)";
+            GTRecipe first = firstMatch(recipes, expectedOutput);
+            String tuning = FlintBlockCompressorRecipeShape.hasExpectedTuning(first.mEUt, first.mDuration)
+                ? "at 2 EU/t, 300 ticks"
+                : "at " + first.mEUt + " EU/t, " + first.mDuration + " ticks (the feature asks for 2 EU/t, 300 ticks)";
+            return "PASS the flint block compressor recipe is present in compressorRecipes (" + matches
+                + " match(es)): 9 flint -> 1 Chisel Block of Flint "
+                + tuning;
         } catch (Exception | LinkageError failure) {
             return "FAIL the flint block compressor recipe check crashed: " + failure;
         }
@@ -186,16 +194,14 @@ public final class FlintBlockCompressorRecipe {
         return count;
     }
 
-    /** How many recipes match the inputs, the output AND the expected EU/t and duration. */
-    private static int countExact(Collection<GTRecipe> recipes, ItemStack expectedOutput) {
-        int count = 0;
+    /** The first recipe in the map with the flint block recipe's inputs and output, or {@code null}. */
+    private static GTRecipe firstMatch(Collection<GTRecipe> recipes, ItemStack expectedOutput) {
         for (GTRecipe recipe : recipes) {
-            if (FlintBlockCompressorRecipeShape.hasExpectedTuning(recipe.mEUt, recipe.mDuration)
-                && FlintBlockCompressorRecipeShape
-                    .isTargetRecipe(recipe.mInputs, recipe.mOutputs, Items.flint, expectedOutput)) {
-                count++;
+            if (FlintBlockCompressorRecipeShape
+                .isTargetRecipe(recipe.mInputs, recipe.mOutputs, Items.flint, expectedOutput)) {
+                return recipe;
             }
         }
-        return count;
+        return null;
     }
 }

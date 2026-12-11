@@ -605,8 +605,8 @@ public final class SelfTest {
     /**
      * The flint block compressor recipe: GregTech and Chisel must be present, the
      * feature must be on, and the holder's own self-check must read the
-     * 9-flint -> Block of Flint recipe back out of the Compressor recipe map at
-     * 2 EU/t and 300 ticks. The holder is reached by reflection so this class
+     * 9-flint -> Block of Flint recipe back out of the Compressor recipe map and
+     * reports the EU/t and duration it carries. The holder is reached by reflection so this class
      * keeps no GregTech linkage; a holder that is absent (GregTech missing) is a
      * skip.
      */
