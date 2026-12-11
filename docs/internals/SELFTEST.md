@@ -48,6 +48,7 @@ The checks are grouped by feature area and call one after another in `runChecks`
 | TeamChunkCap | Builds a one-member team and a multi-member team, compares the raw sums with the patched answers, and sweeps real claims until the server refuses (`SelfTest.java:624-803`). |
 | FinalCastleBreak | Checks the registered block set and the break floor. |
 | Enriched fertilizer | Checks the recipe is registered exactly once. |
+| Flint block compressor | With GregTech and Chisel installed and the switch on, reads the Compressor recipe map back and requires the 9-flint -> Block of Flint recipe at 2 EU/t and 300 ticks. A missing mod is a SKIP. |
 | Fish Trap | Checks the move hotkeys are registered. |
 | gtppfishtrap | GT++ fish trap: checks the shift-click hook is in the loaded class, the trap inventory is 15 slots, and the trap slot type refuses input. Skipped without GT++ or when the switch is off; it still runs without InventoryBogoSorter and only notes that the sorter is missing. |
 | GlassBreak | Checks the armour threshold from both sides of the boundary. |

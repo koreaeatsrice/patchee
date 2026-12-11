@@ -35,7 +35,8 @@
  */
 dependencies {
     // ---- GT5-Unofficial: compile-time only ----
-    // EnrichedFertilizerRecipe (the only class that links GregTech) needs GT's
+    // EnrichedFertilizerRecipe and FlintBlockCompressorRecipe (the only classes
+    // that link GregTech) need GT's
     // recipe API to compile, so it is on the compile classpath. It is
     // compileOnly, never bundled or published: Patchee must start on a server
     // with no GregTech, and that class is loaded only when the recipe step

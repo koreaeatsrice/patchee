@@ -35,7 +35,8 @@ import gregtech.api.util.GTRecipeConstants;
  * own recipe is never touched.
  *
  * <p>
- * This is the <b>only</b> Patchee class that links against GregTech. Patchee's
+ * This is one of two Patchee classes that link against GregTech (the other is
+ * {@link FlintBlockCompressorRecipe}). Patchee's
  * house rule is that it must start on a server that has no GregTech at all, so
  * the feature that owns this work reaches it only when the step actually runs
  * (see {@link EnrichedFertilizerRecipeFeature}); the holder class is therefore
