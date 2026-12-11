@@ -11,7 +11,7 @@ import cpw.mods.fml.common.event.FMLServerStartedEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 
 /**
- * Patchee — a small GTNH 1.7.10 addon that fixes twenty-three cross-mod annoyances
+ * Patchee — a small GTNH 1.7.10 addon that fixes twenty-four cross-mod annoyances
  * without editing any other mod's jar. The fixes are registered in one place,
  * {@link com.jointspaceforce.patchee.features.PatcheeFeatures}.
  *
@@ -117,6 +117,12 @@ import cpw.mods.fml.common.event.FMLServerStartingEvent;
  * Eldritch Object at metadata 3) crafts into one 1/1/1 CropsNH Primordial Berry
  * seed, already scanned. The recipe is added only when both mods are present
  * ({@link com.jointspaceforce.patchee.features.PrimordialPearlSeedRecipeFeature}).
+ *
+ * <p>
+ * 14. <b>Flint block compressor.</b> Chisel registers its Block of Flint but
+ * no recipe for it, so the block could not be made. Patchee adds a Compressor
+ * recipe: 9 flint -> 1 block at 2 EU/t for 300 ticks
+ * ({@link com.jointspaceforce.patchee.features.FlintBlockCompressorRecipeFeature}).
  *
  * <p>
  * Most fixes are reflection-based against verified runtime names. Ten of them

@@ -42,6 +42,7 @@ import com.jointspaceforce.patchee.features.FinalCastleBreak;
 import com.jointspaceforce.patchee.features.FinalCastleBreakFeature;
 import com.jointspaceforce.patchee.features.FishTrapMovesFeature;
 import com.jointspaceforce.patchee.features.FishTrapShiftClick;
+import com.jointspaceforce.patchee.features.FlintBlockCompressorRecipeFeature;
 import com.jointspaceforce.patchee.features.GlassBreak;
 import com.jointspaceforce.patchee.features.GlassBreakFeature;
 import com.jointspaceforce.patchee.features.GreenscreenHammerFeature;
@@ -152,6 +153,7 @@ public final class SelfTest {
         checkTeamChunkCap(toggles);
         checkFinalCastleBreak(toggles);
         checkEnrichedFertilizerRecipe(toggles);
+        checkFlintBlockCompressorRecipe(toggles);
         checkFishTrapMoves(toggles);
         checkGtppFishTrap(toggles);
         checkGlassBreak(toggles);
@@ -594,6 +596,43 @@ public final class SelfTest {
             check(line, line.startsWith("PASS"));
         } catch (Exception | LinkageError e) {
             Patchee.LOG.error("[SelfTest] FAIL enrichedfertilizerrecipe setup crashed", e);
+            failed++;
+        }
+    }
+
+    // ---- 8b. FlintBlockCompressorRecipe (9 flint -> Chisel Block of Flint) --
+
+    /**
+     * The flint block compressor recipe: GregTech and Chisel must be present, the
+     * feature must be on, and the holder's own self-check must read the
+     * 9-flint -> Block of Flint recipe back out of the Compressor recipe map and
+     * reports the EU/t and duration it carries. The holder is reached by reflection so this class
+     * keeps no GregTech linkage; a holder that is absent (GregTech missing) is a
+     * skip.
+     */
+    private void checkFlintBlockCompressorRecipe(Toggles toggles) {
+        if (!toggles.featureEnabled(FlintBlockCompressorRecipeFeature.ID)) {
+            Patchee.LOG.info("[SelfTest] SKIP flintblockcompressorrecipe - feature disabled in config");
+            return;
+        }
+        if (!Loader.isModLoaded("chisel") || !Loader.isModLoaded("gregtech")) {
+            Patchee.LOG.info("[SelfTest] SKIP flintblockcompressorrecipe - Chisel or GregTech is not installed");
+            return;
+        }
+        try {
+            Class<?> holder = Class.forName("com.jointspaceforce.patchee.features.FlintBlockCompressorRecipe");
+            Method selfTest = holder.getMethod("selfTest");
+            Object result = selfTest.invoke(null);
+            if (result == null) {
+                Patchee.LOG.info("[SelfTest] SKIP flintblockcompressorrecipe - Chisel is not installed");
+                return;
+            }
+            String line = String.valueOf(result);
+            String detail = line.indexOf(' ') >= 0 ? line.substring(line.indexOf(' ') + 1)
+                .trim() : line;
+            check("flintblockcompressorrecipe - " + detail, line.startsWith("PASS"));
+        } catch (Exception | LinkageError e) {
+            Patchee.LOG.error("[SelfTest] FAIL flintblockcompressorrecipe setup crashed", e);
             failed++;
         }
     }

@@ -77,6 +77,10 @@ Pollution itself keeps running in full on the server: production, accumulation, 
 
 1 Thaumcraft Primordial Pearl (the Eldritch Object at metadata 3) crafts into 1 CropsNH Primordial Berry seed with 1/1/1 stats, already scanned so the stats show at once. Only that exact metadata matches; the Eldritch Eye, Crimson Rites, Runed Tablet and Eldritch Obelisk Placer do not. The recipe is a normal crafting-grid recipe. A client that also has Patchee sees the result and the NEI page. A stock client sees an empty result slot; clicking it still sends the click and the server crafts the seed, but the client then resyncs the whole window. Needs Thaumcraft and CropsNH; if either mod is not installed the recipe is skipped with one log line. If a mod is loaded but its item is missing, the feature logs an ERROR and leaves the recipe out; only a mod that is not installed is an INFO skip. Switch: `enablePrimordialPearlSeedRecipe`.
 
+## Flint block compressor
+
+Nine vanilla flint compress into one Chisel Block of Flint (`chisel:flintBlock`, metadata 0) in a GregTech Compressor, at 2 EU/t for 300 ticks (15 seconds). Chisel ships the block but registers no recipe for it, so before this feature the Block of Flint could not be made. The feature only adds; it never changes Chisel's or GregTech's own recipes, and it reads the Compressor map first so a second copy is never added. Needs GregTech and Chisel (both ship with GT:NH). A server-only install still crafts it; a client that has Patchee also drops the NEI recipe cache so the recipe shows up in NEI. Switch: `enableFlintBlockCompressorRecipe`.
+
 ## Fish Trap
 
 The HarvestCraft Fish Trap works with InventoryBogoSorter: space+click moves all, alt+click moves the same item, ctrl+click moves one, and middle-click sorts the 18 output slots. Bait from your inventory goes into the trap's bait slot. The move hotkeys work from the server jar alone; middle-click sorting and the sorter's sort button in that GUI need Patchee on the client too. Plain shift-click already works in Pam's trap: bait goes in and fish come out; GT++'s trap is a different container, covered below. Switch: `enableFishTrapMoves`.

@@ -79,7 +79,7 @@ One line in `features/PatcheeFeatures.standard()`, in run order:
 registry.register(new DollyFeature())
 ```
 
-`PatcheeFeatures.java:18-41` registers the 23 features in the order they run, then freezes the registry. You do
+`PatcheeFeatures.java:18-42` registers the 24 features in the order they run, then freezes the registry. You do
 not edit `Config.java`, `CommonProxy.java` or `Patchee.java` for a plain feature: the config option, the boot
 banner field and the pipeline wiring are derived from the registry. A **command feature** is the one exception:
 it adds an `FMLServerStartingEvent` handler in `Patchee.java`, a matching `CommonProxy.serverStarting` method, and a
@@ -101,7 +101,7 @@ missing file, comments and unknown keys.
 ## Step 5: the self-test
 
 Add a check to `SelfTest` when the behaviour can be exercised on a server. Follow `checkDollyGate`
-(`SelfTest.java:177-236`):
+(`SelfTest.java:179-238`):
 
 - run the patched decision on a real object;
 - run a **control** that must stay unchanged (a natural hive and a furnace stay refused);

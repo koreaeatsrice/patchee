@@ -12,13 +12,14 @@ import com.jointspaceforce.patchee.core.Step;
  * pack's newer one.
  *
  * <p>
- * The work itself lives in {@link EnrichedFertilizerRecipe}, the only Patchee
- * class that touches GregTech. Patchee's house rule is that it must start on a
- * server with no GregTech at all, so this feature never holds a GregTech type in
- * a field, a parameter or a return value: the step is a lambda that calls the
- * holder and the holder class is loaded only when the step actually runs.
- * GregTech's absence is handled twice over — by the factory's missing-target gate
- * ({@link #targetClass()}) and again inside the holder — so a server without GT
+ * The work itself lives in {@link EnrichedFertilizerRecipe}, one of the two
+ * Patchee classes that link against GregTech (the other is
+ * {@link FlintBlockCompressorRecipe}). Patchee's house rule is that it must
+ * start on a server with no GregTech at all, so this feature never holds a
+ * GregTech type in a field, a parameter or a return value: the step is a lambda
+ * that calls the holder and the holder class is loaded only when the step
+ * actually runs. GregTech's absence is handled by the factory's missing-target
+ * gate ({@link #targetClass()}) before the step runs, so a server without GT
  * simply logs the skip and carries on.
  *
  * <p>

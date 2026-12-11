@@ -29,6 +29,7 @@ A server-side GT:NH (1.7.10) mod that fixes other mods at load time without touc
 - **GregTech pollution visuals** — the server sends real pollution numbers; clients running Patchee hide the smog, fog, particles and plant tints.
 - **Enriched fertilizer** — the old Chemical Reactor recipe works again, making 1000 L enriched fertilizer.
 - **Primordial pearl seed** — one Thaumcraft Primordial Pearl makes one 1/1/1 CropsNH Primordial Berry seed.
+- **Flint block** — a GregTech Compressor turns nine flint into one Chisel Block of Flint.
 - **Pam's fish trap** — the sorter's move hotkeys work in the trap; plain shift-click already moves bait in and fish out.
 - **GT++ fish trap** — plain shift-click empties caught fish into your inventory, and the sorter's move hotkeys work.
 - **GregTech pollution settings** — stays on, but the four effect limits are maxed, so no downsides.

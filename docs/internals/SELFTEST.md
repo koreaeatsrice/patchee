@@ -7,11 +7,11 @@ are [../dev/TESTING.md](../dev/TESTING.md).
 ## When it runs
 
 `SelfTest.schedule(toggles, configDirectory)` registers a one-shot `FirstTick` listener on the FML bus
-(`SelfTest.java:107-111`). The listener:
+(`SelfTest.java:108-112`). The listener:
 
 1. waits for `TickEvent.Phase.START`;
 2. unregisters itself;
-3. calls `SelfTest.run` (`SelfTest.java:138-140`).
+3. calls `SelfTest.run` (`SelfTest.java:139-141`).
 
 The first tick is used on purpose. ServerUtilities builds its claim data while the universe loads, at the same
 moment `FMLServerStartedEvent` fires, and the order of two mods' handlers for one event is arbitrary. Waiting for
@@ -22,7 +22,7 @@ switch and `runSelfTest` are both on (`CommonProxy.java:107`).
 
 ## Output
 
-`check(what, ok)` logs `[SelfTest] PASS  ...` or `[SelfTest] FAIL  ...` and counts it (`SelfTest.java:165-173`). The
+`check(what, ok)` logs `[SelfTest] PASS  ...` or `[SelfTest] FAIL  ...` and counts it (`SelfTest.java:167-175`). The
 run ends with:
 
 ```
@@ -34,20 +34,21 @@ the reason, never a silent pass.
 
 ## What it checks
 
-The checks are grouped by feature area and call one after another in `runChecks` (`SelfTest.java:142-162`):
+The checks are grouped by feature area and call one after another in `runChecks` (`SelfTest.java:143-164`):
 
 | Check | What it does |
 |---|---|
-| Dolly gate | Runs JABBA's own final loop against the live `classExtensions` list, and requires a natural hive and a furnace to stay refused (`SelfTest.java:177-236`). |
+| Dolly gate | Runs JABBA's own final loop against the live `classExtensions` list, and requires a natural hive and a furnace to stay refused (`SelfTest.java:179-238`). |
 | Mattock | Reads the live shovel-material array and checks the shovel material is present once. |
 | SuperTankFix | Calls `SuperTankDecision.shouldClear` with plain booleans: the rule is a pure function, a Patchee client clears and a local client clears, while a stock client, a player carrying nothing and a player with no effects are left alone. The armed flag is reported by the feature's own arm line. It also checks the carried-item rule with plain strings: GT's `ItemMachines` at metas 130-139 counts as a Super Tank or Super Chest even with no contents, while another GT machine and another mod's item do not. |
 | VeinConfig | Checks the written VeinMiner files, then re-reads them. |
 | Aurora break | Runs the break-speed decision on a synthetic player and block. |
-| GreenscreenHammer | With the feature on and ExtraUtilities installed, every one of the 16 `Lapis Caelestis` metadata variants must read back as tool=pickaxe and level=0, because ForgeHooks.canHarvestBlock compares the level; a missing block is a SKIP, never a pass (`SelfTest.java:446`). |
+| GreenscreenHammer | With the feature on and ExtraUtilities installed, every one of the 16 `Lapis Caelestis` metadata variants must read back as tool=pickaxe and level=0, because ForgeHooks.canHarvestBlock compares the level; a missing block is a SKIP, never a pass (`SelfTest.java:448`). |
 | Arctic fur break | The same for the fur set. |
-| TeamChunkCap | Builds a one-member team and a multi-member team, compares the raw sums with the patched answers, and sweeps real claims until the server refuses (`SelfTest.java:624-803`). |
+| TeamChunkCap | Builds a one-member team and a multi-member team, compares the raw sums with the patched answers, and sweeps real claims until the server refuses (`SelfTest.java:663-842`). |
 | FinalCastleBreak | Checks the registered block set and the break floor. |
 | Enriched fertilizer | Checks the recipe is registered exactly once. |
+| Flint block compressor | With GregTech and Chisel installed and the switch on, reads the Compressor recipe map back, requires the 9-flint -> Block of Flint recipe, and reports the EU/t and duration that recipe carries. A missing mod is a SKIP. |
 | Fish Trap | Checks the move hotkeys are registered. |
 | gtppfishtrap | GT++ fish trap: checks the shift-click hook is in the loaded class, the trap inventory is 15 slots, and the trap slot type refuses input. Skipped without GT++ or when the switch is off; it still runs without InventoryBogoSorter and only notes that the sorter is missing. |
 | GlassBreak | Checks the armour threshold from both sides of the boundary. |
