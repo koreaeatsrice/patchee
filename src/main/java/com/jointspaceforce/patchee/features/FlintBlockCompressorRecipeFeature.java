@@ -16,10 +16,10 @@ import com.jointspaceforce.patchee.core.Step;
  * classes that touch GregTech. This feature never holds a GregTech type in a
  * field, a parameter or a return value: the step is a lambda that calls the
  * holder, and the holder class is loaded only when the step actually runs.
- * GregTech's absence is handled twice over - by the factory's missing-target
- * gate ({@link #targetClass()}) and again inside the holder - so a server
- * without GT simply logs the skip and carries on. Chisel is optional too: its
- * absence is one INFO skip inside the holder.
+ * GregTech's absence is handled by the factory's missing-target gate
+ * ({@link #targetClass()}) before the step runs, so a server without GT simply
+ * logs the skip and carries on. Chisel is optional too: its absence is one INFO
+ * skip inside the holder.
  *
  * <p>
  * The feature is config-gated ({@code enableFlintBlockCompressorRecipe}):

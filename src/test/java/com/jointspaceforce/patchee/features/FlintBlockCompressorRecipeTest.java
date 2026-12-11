@@ -75,6 +75,12 @@ class FlintBlockCompressorRecipeTest {
                 new ItemStack[] { block(1, 0) },
                 FLINT,
                 block(1, 0)));
+        assertFalse(
+            FlintBlockCompressorRecipeShape.isTargetRecipe(
+                new ItemStack[] { flint(9), flint(1) },
+                new ItemStack[] { block(1, 0) },
+                FLINT,
+                block(1, 0)));
     }
 
     @Test
@@ -120,6 +126,13 @@ class FlintBlockCompressorRecipeTest {
             FlintBlockCompressorRecipeShape.isTargetRecipe(
                 new ItemStack[] { flint(9) },
                 new ItemStack[] { block(1, 0), new ItemStack(OTHER, 1) },
+                FLINT,
+                block(1, 0)));
+        // two identical valid outputs: only the one-output rule can reject this
+        assertFalse(
+            FlintBlockCompressorRecipeShape.isTargetRecipe(
+                new ItemStack[] { flint(9) },
+                new ItemStack[] { block(1, 0), block(1, 0) },
                 FLINT,
                 block(1, 0)));
         // no output at all

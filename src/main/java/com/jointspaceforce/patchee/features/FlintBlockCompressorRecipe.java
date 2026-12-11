@@ -24,9 +24,8 @@ import gregtech.api.util.GTRecipe;
  * <p>
  * Chisel registers the block ({@code chisel:flintBlock}) with five metadata
  * variants but no recipe, so on GT:NH the Block of Flint (metadata 0) could not
- * be made. This class adds a Compressor recipe with the pack's usual
- * nine-items-into-one-block numbers: 9 flint in, 1 block out, 2 EU/t, 300
- * ticks.
+ * be made. This class adds a Compressor recipe: 9 flint in, 1 block out, 2
+ * EU/t, 300 ticks.
  *
  * <p>
  * This is one of two Patchee classes that link against GregTech (the other is

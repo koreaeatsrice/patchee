@@ -120,9 +120,8 @@ import cpw.mods.fml.common.event.FMLServerStartingEvent;
  *
  * <p>
  * 14. <b>Flint block compressor.</b> Chisel registers its Block of Flint but
- * no recipe for it, so the block could not be made. Patchee adds the pack's
- * standard nine-items-into-one-block Compressor recipe: 9 flint -> 1 block at
- * 2 EU/t for 300 ticks
+ * no recipe for it, so the block could not be made. Patchee adds a Compressor
+ * recipe: 9 flint -> 1 block at 2 EU/t for 300 ticks
  * ({@link com.jointspaceforce.patchee.features.FlintBlockCompressorRecipeFeature}).
  *
  * <p>
