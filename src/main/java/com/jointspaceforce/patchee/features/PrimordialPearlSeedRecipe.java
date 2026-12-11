@@ -30,9 +30,10 @@ import cpw.mods.fml.common.registry.GameRegistry;
  * <p>
  * Neither mod is a compile dependency. Both items are looked up by registry
  * name at postInit, and a missing one is a quiet INFO skip. Crafting in 1.7.10
- * is server-authoritative, so the server jar alone lets a stock client craft
- * the recipe; a client that also runs Patchee registers the same recipe for
- * itself and therefore sees it in NEI.
+ * is server-authoritative, so a stock client that clicks the empty result slot
+ * still crafts on the server, but it sees no result and the window resyncs. A
+ * client that also runs Patchee registers the same recipe for itself and sees
+ * the result and the NEI page.
  */
 public final class PrimordialPearlSeedRecipe {
 

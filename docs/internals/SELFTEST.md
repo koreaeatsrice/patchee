@@ -54,7 +54,7 @@ The checks are grouped by feature area and call one after another in `runChecks`
 | PickRank | Confirms `/pickrank` is in the live command map, every ServerUtilities reflection handle the backend uses resolves, and at least one rank exists. Skipped without ServerUtilities or when the switch is off. |
 | Primordial pearl seed | With Thaumcraft and CropsNH installed and the switch on, reads the crafting recipe list back and requires a matching 1-pearl -> seeded-output recipe (pearl metadata 3, seed NBT crop/gr/ga/re/scan). A missing mod is a SKIP. |
 
-A check may run `SKIP` on the dev runtime because a mod is absent (Blood Arsenal, Gendustry, MagicBees). That is the
+A check may run `SKIP` on the dev runtime because a mod is absent (Blood Arsenal, Gendustry, MagicBees, Thaumcraft, CropsNH). That is the
 pin, not a bug.
 
 ## What a PASS means

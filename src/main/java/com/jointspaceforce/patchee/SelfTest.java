@@ -1294,8 +1294,10 @@ public final class SelfTest {
             Patchee.LOG.info("[SelfTest] SKIP primordialpearlseedrecipe - feature disabled in config");
             return;
         }
-        if (GameRegistry.findItem("Thaumcraft", "ItemEldritchObject") == null
-            || GameRegistry.findItem("cropsnh", "genericSeed") == null) {
+        if (GameRegistry.findItem(PrimordialPearlSeedRecipe.THAUMCRAFT_MODID, PrimordialPearlSeedRecipe.PEARL_ITEM)
+            == null
+            || GameRegistry.findItem(PrimordialPearlSeedRecipe.CROPS_MODID, PrimordialPearlSeedRecipe.SEED_ITEM)
+                == null) {
             Patchee.LOG.info("[SelfTest] SKIP primordialpearlseedrecipe - Thaumcraft or CropsNH is not installed");
             return;
         }

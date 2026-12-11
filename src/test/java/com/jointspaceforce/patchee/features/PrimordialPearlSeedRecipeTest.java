@@ -131,6 +131,14 @@ class PrimordialPearlSeedRecipeTest {
         ShapelessRecipes untagged = new ShapelessRecipes(untaggedSeed, Collections.singletonList(pearl));
         assertFalse(PrimordialPearlSeedRecipe.matchesRecipe(untagged, ITEM, SEED));
         assertFalse(PrimordialPearlSeedRecipe.matchesRecipe(null, ITEM, SEED));
+
+        assertFalse(
+            PrimordialPearlSeedRecipe.matchesRecipe(
+                new ShapelessRecipes(
+                    PrimordialPearlSeedRecipe.seedStack(ITEM),
+                    Collections.singletonList(new ItemStack(ITEM, 1, 3))),
+                ITEM,
+                SEED));
     }
 
     @Test

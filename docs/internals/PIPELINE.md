@@ -105,7 +105,7 @@ step list becomes `Steps.noop()`.
 `core/FeatureRegistry.java` is an ordered list with a freeze. `register` throws
 `IllegalStateException("feature registry is frozen")` after `freeze()` (`FeatureRegistry.java:19-30`). The only
 registration point is `features/PatcheeFeatures.standard()`, which registers 23 features and freezes
-(`PatcheeFeatures.java:18-40`). Order is run order.
+(`PatcheeFeatures.java:18-41`). Order is run order.
 
 ## `PatchContext`
 
