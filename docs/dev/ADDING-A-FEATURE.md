@@ -101,7 +101,7 @@ missing file, comments and unknown keys.
 ## Step 5: the self-test
 
 Add a check to `SelfTest` when the behaviour can be exercised on a server. Follow `checkDollyGate`
-(`SelfTest.java:176-259`):
+(`SelfTest.java:177-260`):
 
 - run the patched decision on a real object;
 - run a **control** that must stay unchanged (a natural hive and a furnace stay refused);

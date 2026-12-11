@@ -48,6 +48,7 @@ import com.jointspaceforce.patchee.features.GreenscreenHammerFeature;
 import com.jointspaceforce.patchee.features.GtppFishTrapFeature;
 import com.jointspaceforce.patchee.features.PickRank;
 import com.jointspaceforce.patchee.features.PickRankFeature;
+import com.jointspaceforce.patchee.features.PrimordialPearlSeedRecipe;
 import com.jointspaceforce.patchee.features.PrimordialPearlSeedRecipeFeature;
 import com.jointspaceforce.patchee.features.ServerUtilitiesRankBackend;
 import com.jointspaceforce.patchee.features.SuperTankDecision;
@@ -1286,9 +1287,7 @@ public final class SelfTest {
 
     /**
      * The Primordial Pearl seed recipe: both mods present, the switch on, and
-     * the crafting recipe list holding the one-pearl-to-seed recipe. The recipe
-     * holder is reached by reflection so an absent holder is a quiet skip
-     * rather than a class-load failure.
+     * the crafting recipe list holding the one-pearl-to-seed recipe.
      */
     private void checkPrimordialPearlSeedRecipe(Toggles toggles) {
         if (!toggles.featureEnabled(PrimordialPearlSeedRecipeFeature.ID)) {
@@ -1300,19 +1299,11 @@ public final class SelfTest {
             Patchee.LOG.info("[SelfTest] SKIP primordialpearlseedrecipe - Thaumcraft or CropsNH is not installed");
             return;
         }
-        try {
-            Class<?> holder = Class.forName("com.jointspaceforce.patchee.features.PrimordialPearlSeedRecipe");
-            Object result = holder.getMethod("selfTest")
-                .invoke(null);
-            if (result == null) {
-                Patchee.LOG.info("[SelfTest] SKIP primordialpearlseedrecipe - Thaumcraft or CropsNH is not installed");
-                return;
-            }
-            String line = String.valueOf(result);
-            check(line, line.startsWith("PASS"));
-        } catch (Exception | LinkageError failure) {
-            Patchee.LOG.error("[SelfTest] FAIL primordialpearlseedrecipe check crashed", failure);
-            failed++;
+        String line = PrimordialPearlSeedRecipe.selfTest();
+        if (line == null) {
+            Patchee.LOG.info("[SelfTest] SKIP primordialpearlseedrecipe - Thaumcraft or CropsNH is not installed");
+            return;
         }
+        check(line.replaceFirst("^(PASS|FAIL)\\s+", ""), line.startsWith("PASS"));
     }
 }

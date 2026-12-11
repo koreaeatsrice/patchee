@@ -29,6 +29,9 @@ class PrimordialPearlSeedRecipeTest {
      */
     private static final Item ITEM = new Item();
 
+    /** A second, distinct item so the seed and pearl roles cannot pass by accident. */
+    private static final Item SEED = new Item();
+
     @Test
     void seedTagCarriesTheCropAndAllThreeStatsAndScan() {
         NBTTagCompound tag = PrimordialPearlSeedRecipe.seedTag();
@@ -104,34 +107,35 @@ class PrimordialPearlSeedRecipeTest {
     void matchesRecipeAcceptsOnlyOneExactPearlIntoOneExactSeed() {
         ItemStack pearl = new ItemStack(ITEM, 1, 3);
         ShapelessRecipes exact = new ShapelessRecipes(
-            PrimordialPearlSeedRecipe.seedStack(ITEM),
+            PrimordialPearlSeedRecipe.seedStack(SEED),
             Collections.singletonList(pearl));
-        assertTrue(PrimordialPearlSeedRecipe.matchesRecipe(exact, ITEM, ITEM));
+        assertTrue(PrimordialPearlSeedRecipe.matchesRecipe(exact, ITEM, SEED));
+        assertFalse(PrimordialPearlSeedRecipe.matchesRecipe(exact, SEED, ITEM));
 
         ShapelessRecipes wrongMeta = new ShapelessRecipes(
-            PrimordialPearlSeedRecipe.seedStack(ITEM),
+            PrimordialPearlSeedRecipe.seedStack(SEED),
             Collections.singletonList(new ItemStack(ITEM, 1, 4)));
-        assertFalse(PrimordialPearlSeedRecipe.matchesRecipe(wrongMeta, ITEM, ITEM));
+        assertFalse(PrimordialPearlSeedRecipe.matchesRecipe(wrongMeta, ITEM, SEED));
 
         ShapelessRecipes wildcardMeta = new ShapelessRecipes(
-            PrimordialPearlSeedRecipe.seedStack(ITEM),
+            PrimordialPearlSeedRecipe.seedStack(SEED),
             Collections.singletonList(new ItemStack(ITEM, 1, 32767)));
-        assertFalse(PrimordialPearlSeedRecipe.matchesRecipe(wildcardMeta, ITEM, ITEM));
+        assertFalse(PrimordialPearlSeedRecipe.matchesRecipe(wildcardMeta, ITEM, SEED));
 
         ShapelessRecipes twoInputs = new ShapelessRecipes(
-            PrimordialPearlSeedRecipe.seedStack(ITEM),
+            PrimordialPearlSeedRecipe.seedStack(SEED),
             java.util.Arrays.asList(pearl, pearl));
-        assertFalse(PrimordialPearlSeedRecipe.matchesRecipe(twoInputs, ITEM, ITEM));
+        assertFalse(PrimordialPearlSeedRecipe.matchesRecipe(twoInputs, ITEM, SEED));
 
-        ItemStack untaggedSeed = new ItemStack(ITEM, 1, 0);
+        ItemStack untaggedSeed = new ItemStack(SEED, 1, 0);
         ShapelessRecipes untagged = new ShapelessRecipes(untaggedSeed, Collections.singletonList(pearl));
-        assertFalse(PrimordialPearlSeedRecipe.matchesRecipe(untagged, ITEM, ITEM));
-        assertFalse(PrimordialPearlSeedRecipe.matchesRecipe(null, ITEM, ITEM));
+        assertFalse(PrimordialPearlSeedRecipe.matchesRecipe(untagged, ITEM, SEED));
+        assertFalse(PrimordialPearlSeedRecipe.matchesRecipe(null, ITEM, SEED));
     }
 
     @Test
     void vanillaCraftingResultCopiesTheSeedAndKeepsTheTag() {
-        ItemStack seed = PrimordialPearlSeedRecipe.seedStack(ITEM);
+        ItemStack seed = PrimordialPearlSeedRecipe.seedStack(SEED);
         ShapelessRecipes recipe = new ShapelessRecipes(seed, Collections.singletonList(new ItemStack(ITEM, 1, 3)));
         ItemStack result = recipe.getCraftingResult(null);
         assertNotSame(seed, result);
