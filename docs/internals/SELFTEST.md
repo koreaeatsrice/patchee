@@ -7,11 +7,11 @@ are [../dev/TESTING.md](../dev/TESTING.md).
 ## When it runs
 
 `SelfTest.schedule(toggles, configDirectory)` registers a one-shot `FirstTick` listener on the FML bus
-(`SelfTest.java:105-109`). The listener:
+(`SelfTest.java:106-110`). The listener:
 
 1. waits for `TickEvent.Phase.START`;
 2. unregisters itself;
-3. calls `SelfTest.run` (`SelfTest.java:125-134`).
+3. calls `SelfTest.run` (`SelfTest.java:126-135`).
 
 The first tick is used on purpose. ServerUtilities builds its claim data while the universe loads, at the same
 moment `FMLServerStartedEvent` fires, and the order of two mods' handlers for one event is arbitrary. Waiting for
@@ -22,7 +22,7 @@ switch and `runSelfTest` are both on (`CommonProxy.java:107`).
 
 ## Output
 
-`check(what, ok)` logs `[SelfTest] PASS  ...` or `[SelfTest] FAIL  ...` and counts it (`SelfTest.java:163-171`). The
+`check(what, ok)` logs `[SelfTest] PASS  ...` or `[SelfTest] FAIL  ...` and counts it (`SelfTest.java:164-172`). The
 run ends with:
 
 ```
@@ -34,18 +34,18 @@ the reason, never a silent pass.
 
 ## What it checks
 
-The checks are grouped by feature area and call one after another in `runChecks` (`SelfTest.java:140-160`):
+The checks are grouped by feature area and call one after another in `runChecks` (`SelfTest.java:141-161`):
 
 | Check | What it does |
 |---|---|
-| Dolly gate | Runs JABBA's own final loop against the live `classExtensions` list, and requires a natural hive and a furnace to stay refused (`SelfTest.java:174-257`). |
+| Dolly gate | Runs JABBA's own final loop against the live `classExtensions` list, and requires a natural hive and a furnace to stay refused (`SelfTest.java:176-259`). |
 | Mattock | Reads the live shovel-material array and checks the shovel material is present once. |
 | SuperTankFix | Calls `SuperTankDecision.shouldClear` with plain booleans: the rule is a pure function, a Patchee client clears and a local client clears, while a stock client, a player carrying nothing and a player with no effects are left alone. The armed flag is reported by the feature's own arm line. It also checks the carried-item rule with plain strings: GT's `ItemMachines` at metas 130-139 counts as a Super Tank or Super Chest even with no contents, while another GT machine and another mod's item do not. |
 | VeinConfig | Checks the written VeinMiner files, then re-reads them. |
 | Aurora break | Runs the break-speed decision on a synthetic player and block. |
-| GreenscreenHammer | With the feature on and ExtraUtilities installed, every one of the 16 `Lapis Caelestis` metadata variants must read back as tool=pickaxe and level=0, because ForgeHooks.canHarvestBlock compares the level; a missing block is a SKIP, never a pass (`SelfTest.java:444`). |
+| GreenscreenHammer | With the feature on and ExtraUtilities installed, every one of the 16 `Lapis Caelestis` metadata variants must read back as tool=pickaxe and level=0, because ForgeHooks.canHarvestBlock compares the level; a missing block is a SKIP, never a pass (`SelfTest.java:445`). |
 | Arctic fur break | The same for the fur set. |
-| TeamChunkCap | Builds a one-member team and a multi-member team, compares the raw sums with the patched answers, and sweeps real claims until the server refuses (`SelfTest.java:622-801`). |
+| TeamChunkCap | Builds a one-member team and a multi-member team, compares the raw sums with the patched answers, and sweeps real claims until the server refuses (`SelfTest.java:623-802`). |
 | FinalCastleBreak | Checks the registered block set and the break floor. |
 | Enriched fertilizer | Checks the recipe is registered exactly once. |
 | Primordial pearl seed | With Thaumcraft and CropsNH installed and the switch on, reads the crafting recipe list back and requires a matching 1-pearl -> seeded-output recipe (pearl metadata 3, seed NBT crop/gr/ga/re/scan). A missing mod is a SKIP. |

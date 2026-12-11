@@ -116,7 +116,7 @@ public final class PrimordialPearlSeedRecipe {
         if (findRecipe(pearl, seed) != null) {
             ctx.log()
                 .info("[PrimordialPearlSeedRecipe] recipe is already present - nothing to add");
-            return Outcome.APPLIED;
+            return Outcome.SKIPPED;
         }
         GameRegistry.addShapelessRecipe(seedStack(seed), new ItemStack(pearl, 1, PEARL_META));
         ctx.log()

@@ -48,6 +48,7 @@ import com.jointspaceforce.patchee.features.GreenscreenHammerFeature;
 import com.jointspaceforce.patchee.features.GtppFishTrapFeature;
 import com.jointspaceforce.patchee.features.PickRank;
 import com.jointspaceforce.patchee.features.PickRankFeature;
+import com.jointspaceforce.patchee.features.PrimordialPearlSeedRecipeFeature;
 import com.jointspaceforce.patchee.features.ServerUtilitiesRankBackend;
 import com.jointspaceforce.patchee.features.SuperTankDecision;
 import com.jointspaceforce.patchee.features.SuperTankFeature;
@@ -1285,12 +1286,12 @@ public final class SelfTest {
 
     /**
      * The Primordial Pearl seed recipe: both mods present, the switch on, and
-     * the crafting recipe list holding the one-pearl-to-seed recipe. Reached by
-     * reflection so this class adds no import and the SELFTEST.md line numbers
-     * stay put.
+     * the crafting recipe list holding the one-pearl-to-seed recipe. The recipe
+     * holder is reached by reflection so an absent holder is a quiet skip
+     * rather than a class-load failure.
      */
     private void checkPrimordialPearlSeedRecipe(Toggles toggles) {
-        if (!toggles.featureEnabled("PrimordialPearlSeedRecipe")) {
+        if (!toggles.featureEnabled(PrimordialPearlSeedRecipeFeature.ID)) {
             Patchee.LOG.info("[SelfTest] SKIP primordialpearlseedrecipe - feature disabled in config");
             return;
         }
