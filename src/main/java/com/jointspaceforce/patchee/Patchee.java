@@ -11,7 +11,7 @@ import cpw.mods.fml.common.event.FMLServerStartedEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 
 /**
- * Patchee — a small GTNH 1.7.10 addon that fixes twenty-two cross-mod annoyances
+ * Patchee — a small GTNH 1.7.10 addon that fixes twenty-three cross-mod annoyances
  * without editing any other mod's jar. The fixes are registered in one place,
  * {@link com.jointspaceforce.patchee.features.PatcheeFeatures}.
  *
@@ -111,6 +111,12 @@ import cpw.mods.fml.common.event.FMLServerStartingEvent;
  * player has actually earned, so an admin or staff tag cannot be picked by
  * someone who does not have it
  * ({@link com.jointspaceforce.patchee.features.PickRankFeature}).
+ *
+ * <p>
+ * 13. <b>Primordial pearl seed.</b> One Thaumcraft Primordial Pearl (the
+ * Eldritch Object at metadata 3) crafts into one 1/1/1 CropsNH Primordial Berry
+ * seed, already scanned. The recipe is added only when both mods are present
+ * ({@link com.jointspaceforce.patchee.features.PrimordialPearlSeedRecipeFeature}).
  *
  * <p>
  * Most fixes are reflection-based against verified runtime names. Ten of them

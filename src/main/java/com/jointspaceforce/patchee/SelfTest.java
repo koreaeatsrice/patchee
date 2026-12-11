@@ -154,6 +154,7 @@ public final class SelfTest {
         checkGtppFishTrap(toggles);
         checkGlassBreak(toggles);
         checkPickRank(toggles);
+        checkPrimordialPearlSeedRecipe(toggles);
 
         Patchee.LOG.info("[SelfTest] result: {} passed, {} failed", passed, failed);
     }
@@ -1278,5 +1279,39 @@ public final class SelfTest {
             reader.close();
         }
         return text.toString();
+    }
+
+    // ---- 13. PrimordialPearlSeedRecipe (pearl -> CropsNH seed) ------------
+
+    /**
+     * The Primordial Pearl seed recipe: both mods present, the switch on, and
+     * the crafting recipe list holding the one-pearl-to-seed recipe. Reached by
+     * reflection so this class adds no import and the SELFTEST.md line numbers
+     * stay put.
+     */
+    private void checkPrimordialPearlSeedRecipe(Toggles toggles) {
+        if (!toggles.featureEnabled("PrimordialPearlSeedRecipe")) {
+            Patchee.LOG.info("[SelfTest] SKIP primordialpearlseedrecipe - feature disabled in config");
+            return;
+        }
+        if (GameRegistry.findItem("Thaumcraft", "ItemEldritchObject") == null
+            || GameRegistry.findItem("cropsnh", "genericSeed") == null) {
+            Patchee.LOG.info("[SelfTest] SKIP primordialpearlseedrecipe - Thaumcraft or CropsNH is not installed");
+            return;
+        }
+        try {
+            Class<?> holder = Class.forName("com.jointspaceforce.patchee.features.PrimordialPearlSeedRecipe");
+            Object result = holder.getMethod("selfTest")
+                .invoke(null);
+            if (result == null) {
+                Patchee.LOG.info("[SelfTest] SKIP primordialpearlseedrecipe - Thaumcraft or CropsNH is not installed");
+                return;
+            }
+            String line = String.valueOf(result);
+            check(line, line.startsWith("PASS"));
+        } catch (Exception | LinkageError failure) {
+            Patchee.LOG.error("[SelfTest] FAIL primordialpearlseedrecipe check crashed", failure);
+            failed++;
+        }
     }
 }

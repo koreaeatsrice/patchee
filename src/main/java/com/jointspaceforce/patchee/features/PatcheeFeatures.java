@@ -29,6 +29,7 @@ public final class PatcheeFeatures {
             .register(new PollutionVisualsFeature())
             .register(new FinalCastleBreakFeature())
             .register(new EnrichedFertilizerRecipeFeature())
+            .register(new PrimordialPearlSeedRecipeFeature())
             .register(new FishTrapMovesFeature())
             .register(new GtppFishTrapFeature())
             .register(new ChestplateHoverLiftFeature())

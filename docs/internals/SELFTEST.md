@@ -22,7 +22,7 @@ switch and `runSelfTest` are both on (`CommonProxy.java:107`).
 
 ## Output
 
-`check(what, ok)` logs `[SelfTest] PASS  ...` or `[SelfTest] FAIL  ...` and counts it (`SelfTest.java:162-170`). The
+`check(what, ok)` logs `[SelfTest] PASS  ...` or `[SelfTest] FAIL  ...` and counts it (`SelfTest.java:163-171`). The
 run ends with:
 
 ```
@@ -34,7 +34,7 @@ the reason, never a silent pass.
 
 ## What it checks
 
-The checks are grouped by feature area and call one after another in `runChecks` (`SelfTest.java:140-159`):
+The checks are grouped by feature area and call one after another in `runChecks` (`SelfTest.java:140-160`):
 
 | Check | What it does |
 |---|---|
@@ -43,11 +43,12 @@ The checks are grouped by feature area and call one after another in `runChecks`
 | SuperTankFix | Calls `SuperTankDecision.shouldClear` with plain booleans: the rule is a pure function, a Patchee client clears and a local client clears, while a stock client, a player carrying nothing and a player with no effects are left alone. The armed flag is reported by the feature's own arm line. It also checks the carried-item rule with plain strings: GT's `ItemMachines` at metas 130-139 counts as a Super Tank or Super Chest even with no contents, while another GT machine and another mod's item do not. |
 | VeinConfig | Checks the written VeinMiner files, then re-reads them. |
 | Aurora break | Runs the break-speed decision on a synthetic player and block. |
-| GreenscreenHammer | With the feature on and ExtraUtilities installed, every one of the 16 `Lapis Caelestis` metadata variants must read back as tool=pickaxe and level=0, because ForgeHooks.canHarvestBlock compares the level; a missing block is a SKIP, never a pass (`SelfTest.java:443`). |
+| GreenscreenHammer | With the feature on and ExtraUtilities installed, every one of the 16 `Lapis Caelestis` metadata variants must read back as tool=pickaxe and level=0, because ForgeHooks.canHarvestBlock compares the level; a missing block is a SKIP, never a pass (`SelfTest.java:444`). |
 | Arctic fur break | The same for the fur set. |
-| TeamChunkCap | Builds a one-member team and a multi-member team, compares the raw sums with the patched answers, and sweeps real claims until the server refuses (`SelfTest.java:621-800`). |
+| TeamChunkCap | Builds a one-member team and a multi-member team, compares the raw sums with the patched answers, and sweeps real claims until the server refuses (`SelfTest.java:622-801`). |
 | FinalCastleBreak | Checks the registered block set and the break floor. |
 | Enriched fertilizer | Checks the recipe is registered exactly once. |
+| Primordial pearl seed | With Thaumcraft and CropsNH installed and the switch on, reads the crafting recipe list back and requires a matching 1-pearl -> seeded-output recipe (pearl metadata 3, seed NBT crop/gr/ga/re/scan). A missing mod is a SKIP. |
 | Fish Trap | Checks the move hotkeys are registered. |
 | gtppfishtrap | GT++ fish trap: checks the shift-click hook is in the loaded class, the trap inventory is 15 slots, and the trap slot type refuses input. Skipped without GT++ or when the switch is off; it still runs without InventoryBogoSorter and only notes that the sorter is missing. |
 | GlassBreak | Checks the armour threshold from both sides of the boundary. |
