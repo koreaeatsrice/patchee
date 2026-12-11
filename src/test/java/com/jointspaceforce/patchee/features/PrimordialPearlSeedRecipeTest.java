@@ -77,6 +77,16 @@ class PrimordialPearlSeedRecipeTest {
             .setByte("gr", (byte) 0);
         assertFalse(PrimordialPearlSeedRecipe.hasSeedTag(zeroGain));
 
+        ItemStack zeroGrowth = tagged(ITEM);
+        zeroGrowth.getTagCompound()
+            .setByte("ga", (byte) 0);
+        assertFalse(PrimordialPearlSeedRecipe.hasSeedTag(zeroGrowth));
+
+        ItemStack zeroResistance = tagged(ITEM);
+        zeroResistance.getTagCompound()
+            .setByte("re", (byte) 0);
+        assertFalse(PrimordialPearlSeedRecipe.hasSeedTag(zeroResistance));
+
         ItemStack unscanned = tagged(ITEM);
         unscanned.getTagCompound()
             .setBoolean("scan", false);
@@ -148,6 +158,28 @@ class PrimordialPearlSeedRecipeTest {
         ItemStack result = recipe.getCraftingResult(null);
         assertNotSame(seed, result);
         assertTrue(PrimordialPearlSeedRecipe.hasSeedTag(result));
+    }
+
+    @Test
+    void buildRecipeConsumesOnePearlAtMetadataThreeAndOutputsTheTaggedSeed() {
+        ShapelessRecipes recipe = PrimordialPearlSeedRecipe.buildRecipe(ITEM, SEED);
+
+        assertEquals(1, recipe.recipeItems.size());
+        ItemStack input = (ItemStack) recipe.recipeItems.get(0);
+        assertEquals(ITEM, input.getItem());
+        assertEquals(3, input.getItemDamage());
+        assertEquals(1, input.stackSize);
+
+        ItemStack output = recipe.getRecipeOutput();
+        assertEquals(SEED, output.getItem());
+        assertEquals(0, output.getItemDamage());
+        assertEquals(1, output.stackSize);
+        NBTTagCompound tag = output.getTagCompound();
+        assertEquals("cropsnh:primordialBerry", tag.getString("crop"));
+        assertEquals(1, tag.getByte("gr"));
+        assertEquals(1, tag.getByte("ga"));
+        assertEquals(1, tag.getByte("re"));
+        assertTrue(tag.getBoolean("scan"));
     }
 
     private static ItemStack tagged(Item item) {

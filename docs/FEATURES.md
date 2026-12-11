@@ -75,7 +75,7 @@ Pollution itself keeps running in full on the server: production, accumulation, 
 
 ## Primordial pearl seed
 
-1 Thaumcraft Primordial Pearl (the Eldritch Object at metadata 3) crafts into 1 CropsNH Primordial Berry seed with 1/1/1 stats, already scanned so the stats show at once. Only that exact metadata matches; the Eldritch Eye, Crimson Rites, Runed Tablet and Eldritch Obelisk Placer do not. The recipe is a normal crafting-grid recipe. A client that also has Patchee sees the result and the NEI page. A stock client sees an empty result slot; clicking it still sends the click and the server crafts the seed, but the client then resyncs the whole window. Needs Thaumcraft and CropsNH; if either is missing the recipe is skipped with one log line. Switch: `enablePrimordialPearlSeedRecipe`.
+1 Thaumcraft Primordial Pearl (the Eldritch Object at metadata 3) crafts into 1 CropsNH Primordial Berry seed with 1/1/1 stats, already scanned so the stats show at once. Only that exact metadata matches; the Eldritch Eye, Crimson Rites, Runed Tablet and Eldritch Obelisk Placer do not. The recipe is a normal crafting-grid recipe. A client that also has Patchee sees the result and the NEI page. A stock client sees an empty result slot; clicking it still sends the click and the server crafts the seed, but the client then resyncs the whole window. Needs Thaumcraft and CropsNH; if either mod is not installed the recipe is skipped with one log line. If a mod is loaded but its item is missing, the feature logs an ERROR and leaves the recipe out; only a mod that is not installed is an INFO skip. Switch: `enablePrimordialPearlSeedRecipe`.
 
 ## Fish Trap
 

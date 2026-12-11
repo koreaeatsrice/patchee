@@ -1,5 +1,6 @@
 package com.jointspaceforce.patchee.features;
 
+import java.util.Collections;
 import java.util.List;
 
 import net.minecraft.item.Item;
@@ -11,6 +12,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import com.jointspaceforce.patchee.core.Outcome;
 import com.jointspaceforce.patchee.core.PatchContext;
 
+import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.registry.GameRegistry;
 
 /**
@@ -81,6 +83,11 @@ public final class PrimordialPearlSeedRecipe {
         return stack;
     }
 
+    /** True when both mods are loaded, regardless of whether their items registered. */
+    public static boolean modsLoaded() {
+        return Loader.isModLoaded(THAUMCRAFT_MODID) && Loader.isModLoaded(CROPS_MODID);
+    }
+
     /** True when a stack is the one 1/1/1 seed this recipe makes. */
     public static boolean hasSeedTag(ItemStack stack) {
         if (stack == null || stack.stackSize != 1 || stack.getItemDamage() != SEED_META) {
@@ -106,20 +113,29 @@ public final class PrimordialPearlSeedRecipe {
      * Adds the recipe once. A missing mod is a quiet skip, not an error.
      */
     public static Outcome apply(PatchContext ctx) {
+        if (!modsLoaded()) {
+            ctx.log()
+                .info("[PrimordialPearlSeedRecipe] Thaumcraft or CropsNH is not installed - recipe skipped");
+            return Outcome.SKIPPED;
+        }
         Item pearl = GameRegistry.findItem(THAUMCRAFT_MODID, PEARL_ITEM);
         Item seed = GameRegistry.findItem(CROPS_MODID, SEED_ITEM);
         if (pearl == null || seed == null) {
             ctx.log()
-                .info(
-                    "[PrimordialPearlSeedRecipe] Thaumcraft Primordial Pearl or CropsNH seed is not installed - recipe skipped");
-            return Outcome.SKIPPED;
+                .error(
+                    "[PrimordialPearlSeedRecipe] cannot add the recipe: pearl={} seed={} (a loaded mod no longer registers the expected item)",
+                    pearl,
+                    seed);
+            return Outcome.FAILED;
         }
         if (findRecipe(pearl, seed) != null) {
             ctx.log()
                 .info("[PrimordialPearlSeedRecipe] recipe is already present - nothing to add");
             return Outcome.SKIPPED;
         }
-        GameRegistry.addShapelessRecipe(seedStack(seed), new ItemStack(pearl, 1, PEARL_META));
+        CraftingManager.getInstance()
+            .getRecipeList()
+            .add(buildRecipe(pearl, seed));
         ctx.log()
             .info(
                 "[PrimordialPearlSeedRecipe] armed - recipe added: 1 Primordial Pearl (metadata 3) -> 1 1/1/1 Primordial Berry seed");
@@ -129,15 +145,20 @@ public final class PrimordialPearlSeedRecipe {
     /**
      * The post-boot self-check: read the crafting recipe list back and prove
      * the one-pearl-to-seed recipe is really there. Returns {@code null} when
-     * either mod is absent; otherwise a one-line string starting with
+     * a mod is not loaded; a loaded mod whose item is missing is a
+     * {@code "FAIL "} line. Otherwise a one-line string starting with
      * {@code "PASS "} or {@code "FAIL "}. Never throws.
      */
     public static String selfTest() {
         try {
+            if (!modsLoaded()) {
+                return null;
+            }
             Item pearl = GameRegistry.findItem(THAUMCRAFT_MODID, PEARL_ITEM);
             Item seed = GameRegistry.findItem(CROPS_MODID, SEED_ITEM);
             if (pearl == null || seed == null) {
-                return null;
+                return "FAIL the Primordial Pearl seed recipe cannot be checked: "
+                    + (pearl == null ? "Thaumcraft:ItemEldritchObject is missing" : "cropsnh:genericSeed is missing");
             }
             if (findRecipe(pearl, seed) != null) {
                 return "PASS the Primordial Pearl seed recipe is present: 1 pearl (metadata 3) -> 1 1/1/1 Primordial Berry seed";
@@ -146,6 +167,11 @@ public final class PrimordialPearlSeedRecipe {
         } catch (Exception | LinkageError failure) {
             return "FAIL the Primordial Pearl seed recipe check crashed: " + failure;
         }
+    }
+
+    /** Builds the one-pearl shapeless recipe; kept pure so a unit test can inspect it. */
+    static ShapelessRecipes buildRecipe(Item pearl, Item seed) {
+        return new ShapelessRecipes(seedStack(seed), Collections.singletonList(new ItemStack(pearl, 1, PEARL_META)));
     }
 
     /** The matching recipe's output, or {@code null} when it is not registered. */
