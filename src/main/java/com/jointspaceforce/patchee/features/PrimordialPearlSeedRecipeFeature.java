@@ -12,8 +12,9 @@ import com.jointspaceforce.patchee.core.Step;
  *
  * <p>
  * The work lives in {@link PrimordialPearlSeedRecipe}. Both mods are optional:
- * the holder looks both items up at postInit and skips quietly when either is
- * absent, so a server without Thaumcraft or CropsNH still starts.
+ * the holder looks both items up at postInit. A mod that is not installed is one
+ * INFO skip; a loaded mod whose item is missing is an ERROR and leaves the
+ * recipe out, so a server without Thaumcraft or CropsNH still starts.
  */
 public final class PrimordialPearlSeedRecipeFeature implements Feature {
 

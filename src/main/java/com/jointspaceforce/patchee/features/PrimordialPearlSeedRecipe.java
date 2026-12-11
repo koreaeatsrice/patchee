@@ -31,7 +31,8 @@ import cpw.mods.fml.common.registry.GameRegistry;
  *
  * <p>
  * Neither mod is a compile dependency. Both items are looked up by registry
- * name at postInit, and a missing one is a quiet INFO skip. Crafting in 1.7.10
+ * name at postInit. A mod that is not installed is one INFO skip; a loaded mod
+ * whose item is missing is an ERROR and the recipe is left out. Crafting in 1.7.10
  * is server-authoritative, so a stock client that clicks the empty result slot
  * still crafts on the server, but it sees no result and the window resyncs. A
  * client that also runs Patchee registers the same recipe for itself and sees

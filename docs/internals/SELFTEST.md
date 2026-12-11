@@ -11,7 +11,7 @@ are [../dev/TESTING.md](../dev/TESTING.md).
 
 1. waits for `TickEvent.Phase.START`;
 2. unregisters itself;
-3. calls `SelfTest.run` (`SelfTest.java:127-135`).
+3. calls `SelfTest.run` (`SelfTest.java:138-140`).
 
 The first tick is used on purpose. ServerUtilities builds its claim data while the universe loads, at the same
 moment `FMLServerStartedEvent` fires, and the order of two mods' handlers for one event is arbitrary. Waiting for
@@ -38,7 +38,7 @@ The checks are grouped by feature area and call one after another in `runChecks`
 
 | Check | What it does |
 |---|---|
-| Dolly gate | Runs JABBA's own final loop against the live `classExtensions` list, and requires a natural hive and a furnace to stay refused (`SelfTest.java:177-260`). |
+| Dolly gate | Runs JABBA's own final loop against the live `classExtensions` list, and requires a natural hive and a furnace to stay refused (`SelfTest.java:177-236`). |
 | Mattock | Reads the live shovel-material array and checks the shovel material is present once. |
 | SuperTankFix | Calls `SuperTankDecision.shouldClear` with plain booleans: the rule is a pure function, a Patchee client clears and a local client clears, while a stock client, a player carrying nothing and a player with no effects are left alone. The armed flag is reported by the feature's own arm line. It also checks the carried-item rule with plain strings: GT's `ItemMachines` at metas 130-139 counts as a Super Tank or Super Chest even with no contents, while another GT machine and another mod's item do not. |
 | VeinConfig | Checks the written VeinMiner files, then re-reads them. |
