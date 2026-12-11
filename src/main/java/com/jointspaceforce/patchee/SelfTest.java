@@ -48,6 +48,8 @@ import com.jointspaceforce.patchee.features.GreenscreenHammerFeature;
 import com.jointspaceforce.patchee.features.GtppFishTrapFeature;
 import com.jointspaceforce.patchee.features.PickRank;
 import com.jointspaceforce.patchee.features.PickRankFeature;
+import com.jointspaceforce.patchee.features.PrimordialPearlSeedRecipe;
+import com.jointspaceforce.patchee.features.PrimordialPearlSeedRecipeFeature;
 import com.jointspaceforce.patchee.features.ServerUtilitiesRankBackend;
 import com.jointspaceforce.patchee.features.SuperTankDecision;
 import com.jointspaceforce.patchee.features.SuperTankFeature;
@@ -154,6 +156,7 @@ public final class SelfTest {
         checkGtppFishTrap(toggles);
         checkGlassBreak(toggles);
         checkPickRank(toggles);
+        checkPrimordialPearlSeedRecipe(toggles);
 
         Patchee.LOG.info("[SelfTest] result: {} passed, {} failed", passed, failed);
     }
@@ -1278,5 +1281,28 @@ public final class SelfTest {
             reader.close();
         }
         return text.toString();
+    }
+
+    // ---- 13. PrimordialPearlSeedRecipe (pearl -> CropsNH seed) ------------
+
+    /**
+     * The Primordial Pearl seed recipe: both mods present, the switch on, and
+     * the crafting recipe list holding the one-pearl-to-seed recipe.
+     */
+    private void checkPrimordialPearlSeedRecipe(Toggles toggles) {
+        if (!toggles.featureEnabled(PrimordialPearlSeedRecipeFeature.ID)) {
+            Patchee.LOG.info("[SelfTest] SKIP primordialpearlseedrecipe - feature disabled in config");
+            return;
+        }
+        if (!PrimordialPearlSeedRecipe.modsLoaded()) {
+            Patchee.LOG.info("[SelfTest] SKIP primordialpearlseedrecipe - Thaumcraft or CropsNH is not installed");
+            return;
+        }
+        String line = PrimordialPearlSeedRecipe.selfTest();
+        if (line == null) {
+            Patchee.LOG.info("[SelfTest] SKIP primordialpearlseedrecipe - Thaumcraft or CropsNH is not installed");
+            return;
+        }
+        check(line.replaceFirst("^(PASS|FAIL)\\s+", ""), line.startsWith("PASS"));
     }
 }

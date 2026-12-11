@@ -43,7 +43,7 @@ Stop the server, then start it again **the normal way**.
 Open the log file (`logs/latest.log`) and search for the word **`patchee`**. You should see lines like:
 
 ```
-[patchee] Patchee <version> — enabled=true dollyFix=true mattockFix=true superTankFix=true glassBreak=true veinConfig=true pollutionNoNegatives=true lightOverlay=true auroraBreak=true greenscreenHammer=true arcticFurBreak=true teamChunkCap=true pollutionVisuals=true finalCastleBreak=true enrichedFertilizerRecipe=true fishTrapMoves=true gtppFishTrap=true chestplateHoverLift=true chestplateHoldAltitude=true chestplateGroundGuard=true flightGravityCancel=true bootsJumpBoostHoverSuppress=true pickRank=true selfTest=false
+[patchee] Patchee <version> — enabled=true dollyFix=true mattockFix=true superTankFix=true glassBreak=true veinConfig=true pollutionNoNegatives=true lightOverlay=true auroraBreak=true greenscreenHammer=true arcticFurBreak=true teamChunkCap=true pollutionVisuals=true finalCastleBreak=true enrichedFertilizerRecipe=true primordialPearlSeedRecipe=true fishTrapMoves=true gtppFishTrap=true chestplateHoverLift=true chestplateHoldAltitude=true chestplateGroundGuard=true flightGravityCancel=true bootsJumpBoostHoverSuppress=true pickRank=true selfTest=false
 [DollyFix] Dolly now accepts 3 bee-housing class(es)
 [MattockFix] mattock shovel materials 3 -> 6 (+3)
 [SuperTankFix] armed — clears the debuffs only for clients that run Patchee; a stock client keeps GregTech's own debuff and timer
@@ -51,6 +51,7 @@ Open the log file (`logs/latest.log`) and search for the word **`patchee`**. You
 [TeamChunkCap] patched serverutils.data.ServerUtilitiesTeamData — team limits will be read from the members' per-rank settings (4 return sites; …)
 [TeamChunkCap] armed — a team's limit is its best member's own per-rank limit (member limits are never added up …; switches from config/patchee.cfg)
 [EnrichedFertilizerRecipe] armed - old recipe added: 4 fertilizer + 1000 mB fertilizer -> 1000 mB enriched fertilizer (Chemical Reactor and LCR, LV, 20 ticks) (server)
+[PrimordialPearlSeedRecipe] armed - recipe added: 1 Primordial Pearl (metadata 3) -> 1 1/1/1 Primordial Berry seed
 [FishTrapMoves] armed - Fish Trap is sortable (outputs 0-17, 6 per row); move hotkeys accept bait into slot 18
 [GtppFishTrap] patched gtPlusPlus.core.container.ContainerFishTrap - plain shift-click drains caught fish into the player's inventory (func_82846_b; switches from config/patchee.cfg)
 [GlassBreak] armed - a player wearing 1 or more armour piece(s) is not cut by glass, and Chisel's Transparent Technical Block never cuts; bleeding potion id 121
@@ -67,6 +68,7 @@ If the server's or a client's existing `config/patchee.cfg` already says `enable
 - The two `[TeamChunkCap]` lines appear only when **ServerUtilities** is installed (`ServerUtilities is not installed — team chunk limits skipped` otherwise).
 - The pollution visuals are hidden on **players' clients that install Patchee**, never on the server. A dedicated server logs only `[PollutionVisuals] dedicated server - no client renderer, skipped`. The server always sends the real pollution number, so a client without Patchee still sees GregTech's smog.
 - The `[EnrichedFertilizerRecipe]` line appears only when **CropsNH + GregTech** are installed (`[EnrichedFertilizerRecipe] GregTech is not installed - old recipe skipped` or `[EnrichedFertilizerRecipe] CropsNH is not installed - old recipe skipped` otherwise). It ends with the side it ran on. On the **server** the recipe just works in the machine. On a **client that has Patchee** the line reads `(client)` and Patchee also asks GregTech to drop NEI's cached recipe pages, so the old recipe **shows up in NEI** too; a client without Patchee does not see it.
+- The `[PrimordialPearlSeedRecipe]` line appears only when **Thaumcraft + CropsNH** are installed. A stock client shows an empty result slot; clicking it still crafts on the server and resyncs the window. A client with Patchee sees the result and the NEI page.
 - The `[GlassBreak]` line appears only when **Blood Arsenal** is installed (`[GlassBreak] Blood Arsenal is not installed - skipped` otherwise). It runs on the server only — clients need nothing.
 - The `[PickRank]` line appears only when **ServerUtilities** is installed (`[PickRank] ServerUtilities is not installed — /pickrank not registered` otherwise). The command is for every player, not just admins. Players only ever see and pick ranks they have already earned.
 

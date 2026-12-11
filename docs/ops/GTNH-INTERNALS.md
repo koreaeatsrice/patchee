@@ -132,7 +132,7 @@ The costs of ASM, and what this repo does about them:
   FML's bus carries lifecycle and tick events. Registering on the wrong bus means the handler never runs.
 - **The tick versus the event.** `FMLServerStartedEvent` fires while the universe is still loading for some mods.
   ServerUtilities builds its claim data there, and the order of two handlers for one event is arbitrary, so
-  `SelfTest` waits for the first server tick (`SelfTest.java:80-120`).
+  `SelfTest` waits for the first server tick (`SelfTest.java:127-135`).
 
 A feature that changes gameplay must say which side it runs on and what a stock client sees.
 `docs/internals/SIDES.md` is the contract.

@@ -17,6 +17,8 @@ For a player or owner deciding whether to put Patchee on a client. It lists what
 > microblocks, shapes, covers or tiles follow the same rule.
 > Everything here is optional.
 
+The **Primordial Pearl seed** recipe is one case where a client copy changes what you see. A stock client shows an empty result slot for it; clicking that slot still sends the click and the server crafts the seed, then the client resyncs the window. With Patchee on the client the result and the NEI page show normally.
+
 ## The optional list
 
 These are allowed on the server, and each one only changes things on **your** computer.
