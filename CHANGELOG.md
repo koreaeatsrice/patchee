@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.12.0] - 2026-12-11
+
+### Features
+- add config-gated Primordial Pearl seed recipe (#29) ([`571f829`](https://github.com/koreaeatsrice/patchee/commit/571f829dd620aea4d41c04100a18bfa5950d396d))
+
+### Bug Fixes
+- **pickrank**: clear chat name cache, read local rank tags, and refresh v1.11 docs (#28) ([`65deb0e`](https://github.com/koreaeatsrice/patchee/commit/65deb0ea5b6521f167f7f630f1d1a530d9d7d710))
+- **bogosorter**: remap renamed VendingMachine soloTeam field on class load ([`65be3f2`](https://github.com/koreaeatsrice/patchee/commit/65be3f279a7ff583f56da24f73c89bad67c94790))
+
+### Contributors
+
+- @koreaeatsrice
+
+**Full changelog**: https://github.com/koreaeatsrice/patchee/compare/v1.11.0...v1.12.0
+
 ## [1.11.0] - 2026-12-06
 
 ### Features
