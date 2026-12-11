@@ -35,7 +35,7 @@ class FlintBlockCompressorRecipeTest {
     }
 
     @Test
-    void constantsMatchTheGtnhNineItemBlockCompressorRecipe() {
+    void constantsMatchTheFlintBlockRecipe() {
         assertEquals("chisel", FlintBlockCompressorRecipeShape.CHISEL_MODID);
         assertEquals("flintBlock", FlintBlockCompressorRecipeShape.FLINT_BLOCK_NAME);
         assertEquals(0, FlintBlockCompressorRecipeShape.FLINT_BLOCK_META);

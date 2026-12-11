@@ -31,7 +31,7 @@ public final class FlintBlockCompressorRecipeShape {
     /** How long one craft takes: 300 ticks, 15 seconds. */
     public static final int DURATION_TICKS = 300;
 
-    /** The recipe's EU/t: 2 EU/t, the ULV / steam Compressor tier. */
+    /** The recipe's EU/t: 2 EU/t. */
     public static final int EUT = 2;
 
     private FlintBlockCompressorRecipeShape() {}
