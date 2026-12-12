@@ -10,10 +10,14 @@ import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
 import net.minecraft.init.Blocks;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.IChunkProvider;
+import net.minecraft.world.chunk.storage.AnvilChunkLoader;
+import net.minecraft.world.chunk.storage.IChunkLoader;
+import net.minecraft.world.gen.ChunkProviderServer;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -69,16 +73,33 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
         if (world == null) {
             return false;
         }
-        // The dragon may be far from spawn, so the chunk HEE saved (plus its
-        // neighbours) is forced first, and 0,0 as well; a failed read falls
-        // back to the 3x3 around the spawn chunk.
-        int[] lastChunk = savedDragonChunk();
-        if (lastChunk != null) {
-            loadChunksAround(world, lastChunk[0], lastChunk[1]);
-            world.getChunkFromChunkCoords(0, 0);
-        } else {
-            loadChunksAround(world, 0, 0);
+        // The dragon may be far from spawn, so HEE's saved chunk is loaded too.
+        // A mid-fight restart leaves that save stale, so 0,0 — the arena the
+        // fight always starts in — is loaded from disk regardless.
+        Boolean dead = savedDragonDead();
+        int[] last = savedDragonChunk();
+        loadChunksAround(world, 0, 0, 6);
+        if (last != null) {
+            loadChunksAround(world, last[0], last[1], 1);
         }
+        if (hasLiveDragon(world)) {
+            return true;
+        }
+        if (Boolean.FALSE.equals(dead)) {
+            // HEE says the fight is running but the entity was not in the first
+            // pass: widen the arena once before refusing, never spawning a second.
+            loadChunksAround(world, 0, 0, 10);
+            if (hasLiveDragon(world)) {
+                return true;
+            }
+            LOG.warn("[EndFightReset] HEE says the dragon is alive but no entity was found; refusing");
+            return true;
+        }
+        return false;
+    }
+
+    /** True when a live HEE dragon is in the loaded entity list. */
+    private static boolean hasLiveDragon(WorldServer world) {
         for (Entity entity : world.loadedEntityList) {
             if (entity != null && entity.getClass()
                 .getName()
@@ -87,6 +108,19 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
             }
         }
         return false;
+    }
+
+    /** {@code DragonSavefile.isDragonDead()}, or {@code null} when the save cannot be read. */
+    private static Boolean savedDragonDead() {
+        try {
+            Class<?> saveClass = mustClass(SAVEFILE, "HEE's DragonSavefile");
+            Class<?> dataClass = mustClass(DATA, "HEE's WorldDataHandler");
+            return (Boolean) saveClass.getMethod("isDragonDead")
+                .invoke(dragonSave(dataClass, saveClass));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unreadable) {
+            LOG.warn("[EndFightReset] could not read HEE's dragon dead flag; falling back", unreadable);
+            return null;
+        }
     }
 
     /**
@@ -112,24 +146,49 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
             if (chunk == null) {
                 return null;
             }
-            Class<?> chunkClass = chunk.getClass();
-            return new int[] { chunkClass.getField("chunkXPos")
-                .getInt(chunk),
-                chunkClass.getField("chunkZPos")
-                    .getInt(chunk) };
+            // Compile-time cast: the reobfuscator rewrites chunkXPos/chunkZPos to
+            // the srg field names, which a reflective lookup by MCP name misses.
+            ChunkCoordIntPair pair = (ChunkCoordIntPair) chunk;
+            return new int[] { pair.chunkXPos, pair.chunkZPos };
         } catch (ReflectiveOperationException | RuntimeException broken) {
-            LOG.debug("[EndFightReset] could not read HEE's last dragon chunk", broken);
+            LOG.warn("[EndFightReset] could not read HEE's last dragon chunk; falling back", broken);
             return null;
         }
     }
 
-    /** Force-loads one chunk and its 3x3 neighbours, so a waiting dragon is in the entity list. */
-    private static void loadChunksAround(WorldServer world, int chunkX, int chunkZ) {
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                world.getChunkFromChunkCoords(chunkX + dx, chunkZ + dz);
+    /** True when the chunk is loaded or on disk; never generates terrain. */
+    private static boolean chunkExistsOnDisk(WorldServer world, int cx, int cz) {
+        IChunkProvider provider = world.getChunkProvider();
+        // A chunk that is loaded but not yet saved has no Anvil entry, so ask
+        // the provider first; only then fall through to the on-disk check.
+        if (provider.chunkExists(cx, cz)) {
+            return true;
+        }
+        if (provider instanceof ChunkProviderServer) {
+            IChunkLoader loader = ((ChunkProviderServer) provider).currentChunkLoader;
+            if (loader instanceof AnvilChunkLoader) {
+                return ((AnvilChunkLoader) loader).chunkExists(world, cx, cz);
             }
         }
+        return provider.chunkExists(cx, cz);
+    }
+
+    /** Force-loads the (2r+1)^2 chunks around one chunk, but only those already on disk. */
+    private static void loadChunksAround(WorldServer world, int chunkX, int chunkZ, int radius) {
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                int cx = chunkX + dx;
+                int cz = chunkZ + dz;
+                if (chunkExistsOnDisk(world, cx, cz)) {
+                    world.getChunkFromChunkCoords(cx, cz);
+                }
+            }
+        }
+    }
+
+    /** Force-loads one chunk and its 3x3 neighbours. */
+    private static void loadChunksAround(WorldServer world, int chunkX, int chunkZ) {
+        loadChunksAround(world, chunkX, chunkZ, 1);
     }
 
     @Override
@@ -149,11 +208,21 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
         // Every reflective handle is resolved before the first block or entity
         // changes, so a shape mismatch cannot leave the fight half rebuilt.
         CrystalApi crystalApi = CrystalApi.resolve(saveClass);
+        SaveApi saveApi = SaveApi.resolve(saveClass);
+        if (saveApi.destroyingEnd(save)) {
+            throw new IllegalStateException("HEE is already destroying DIM1; wait for it to finish");
+        }
         Constructor<?> dragonConstructor;
         try {
             dragonConstructor = dragonClass.getConstructor(World.class);
         } catch (ReflectiveOperationException broken) {
             throw new IllegalStateException("could not create HEE's dragon: " + broken, broken);
+        }
+        Method forceSave;
+        try {
+            forceSave = dataClass.getMethod("forceSave");
+        } catch (ReflectiveOperationException broken) {
+            throw new IllegalStateException("HEE's WorldDataHandler has no forceSave: " + broken, broken);
         }
 
         boolean portalPresent = EndFightReset.plausiblePortalEggY(egg[1])
@@ -171,17 +240,17 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
         // Crystal keys first: rebuildCrystals() calls addCrystal() for every new
         // crystal, and resetCrystals() clears the whole map, so it must run
         // before the rebuild or the fresh keys would be wiped straight away.
-        invoke(saveClass, save, "resetCrystals");
+        call(saveApi.resetCrystals, save);
         int crystals = rebuildCrystals(world, crystalApi, save, anchors);
 
         // Order matters: then the temple/End flags, then mark a death and
         // un-dead the dragon so HEE treats this as a new fight.
-        invoke(saveClass, save, "resetPlayersInTemple");
-        invokeWith(saveClass, save, "setDestroyEnd", new Class<?>[] { boolean.class }, Boolean.FALSE);
-        invokeWith(saveClass, save, "setPreventTempleDestruction", new Class<?>[] { boolean.class }, Boolean.FALSE);
-        invoke(saveClass, save, "addDragonDeath");
-        invokeWith(saveClass, save, "setDragonDead", new Class<?>[] { boolean.class }, Boolean.FALSE);
-        invokeWith(saveClass, save, "setLastDragonChunk", new Class<?>[] { int.class, int.class }, 0, 0);
+        call(saveApi.resetPlayers, save);
+        call(saveApi.setDestroyEnd, save, Boolean.FALSE);
+        call(saveApi.setPreventTempleDestruction, save, Boolean.FALSE);
+        call(saveApi.addDragonDeath, save);
+        call(saveApi.setDragonDead, save, Boolean.FALSE);
+        call(saveApi.setLastDragonChunk, save, 0, 0);
 
         world.getChunkFromChunkCoords(0, 0);
         Entity dragon;
@@ -196,7 +265,7 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
             throw new IllegalStateException("DIM1 refused the new dragon entity");
         }
 
-        invoke(dataClass, null, "forceSave");
+        call(forceSave, null);
 
         LOG.info(
             "[EndFightReset] rebuilt {} crystal(s), cleared {} portal block(s), spawned a dragon at 0 128 0",
@@ -326,15 +395,15 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
      * mistaken for an anchor.
      *
      * <p>
-     * Only chunks that already exist are walked (a scan never generates terrain),
-     * and only the columns inside {@link #ANCHOR_RADIUS} of the island centre.
+     * Only chunks that already exist on disk are walked (a scan never generates
+     * terrain), and only the columns inside {@link #ANCHOR_RADIUS} of the island
+     * centre.
      */
     private static List<int[]> scanAnchors(WorldServer world, int eggX, int eggZ, boolean portalPresent) {
         List<int[]> anchors = new ArrayList<int[]>();
-        IChunkProvider provider = world.getChunkProvider();
         for (int cx = -9; cx <= 9; cx++) {
             for (int cz = -9; cz <= 9; cz++) {
-                if (!provider.chunkExists(cx, cz)) {
+                if (!chunkExistsOnDisk(world, cx, cz)) {
                     // Never generate terrain to look for an anchor.
                     continue;
                 }
@@ -355,8 +424,12 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
                             continue;
                         }
                         for (int y = ANCHOR_MAX_Y; y >= ANCHOR_MIN_Y; y--) {
-                            if (chunk.getBlock(localX, y, localZ) == Blocks.bedrock
-                                && chunk.getBlock(localX, y + 1, localZ) == Blocks.air) {
+                            boolean bedrock = chunk.getBlock(localX, y, localZ) == Blocks.bedrock;
+                            boolean airAbove = chunk.getBlock(localX, y + 1, localZ) == Blocks.air;
+                            // HEE's spike is obsidian_falling, a custom block, so
+                            // air or end stone below marks something that is not an anchor.
+                            boolean endStoneBelow = chunk.getBlock(localX, y - 1, localZ) == Blocks.end_stone;
+                            if (EndFightReset.isAnchorCandidate(bedrock, airAbove, endStoneBelow)) {
                                 anchors.add(new int[] { worldX, y, worldZ });
                                 break;
                             }
@@ -451,7 +524,6 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
      */
     private static final class CrystalApi {
 
-        final Class<?> crystalClass;
         final Method addCrystal;
         final Method setType;
         final Method setKey;
@@ -459,9 +531,8 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
         final Field typeField;
         final Constructor<?> constructor;
 
-        private CrystalApi(Class<?> crystalClass, Method addCrystal, Method setType, Method setKey, Field typeField,
+        private CrystalApi(Method addCrystal, Method setType, Method setKey, Field typeField,
             Constructor<?> constructor) {
-            this.crystalClass = crystalClass;
             this.addCrystal = addCrystal;
             this.setType = setType;
             this.setKey = setKey;
@@ -491,7 +562,64 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
                 // Cosmetic only: a rebuilt crystal falls back to BLAST/BARS.
                 LOG.warn("[EndFightReset] HEE's crystal has no crystalType field; captured break types are skipped");
             }
-            return new CrystalApi(crystalClass, addCrystal, setType, setKey, typeField, constructor);
+            return new CrystalApi(addCrystal, setType, setKey, typeField, constructor);
+        }
+    }
+
+    /**
+     * Every {@code DragonSavefile} method the reset calls, resolved before the
+     * first mutation. {@code shouldDestroyEnd} is the guard: HEE's own wipe and
+     * this command must never overlap.
+     */
+    private static final class SaveApi {
+
+        final Method resetCrystals;
+        final Method resetPlayers;
+        final Method setDestroyEnd;
+        final Method setPreventTempleDestruction;
+        final Method addDragonDeath;
+        final Method setDragonDead;
+        final Method setLastDragonChunk;
+        final Method shouldDestroyEnd;
+
+        private SaveApi(Method resetCrystals, Method resetPlayers, Method setDestroyEnd,
+            Method setPreventTempleDestruction, Method addDragonDeath, Method setDragonDead, Method setLastDragonChunk,
+            Method shouldDestroyEnd) {
+            this.resetCrystals = resetCrystals;
+            this.resetPlayers = resetPlayers;
+            this.setDestroyEnd = setDestroyEnd;
+            this.setPreventTempleDestruction = setPreventTempleDestruction;
+            this.addDragonDeath = addDragonDeath;
+            this.setDragonDead = setDragonDead;
+            this.setLastDragonChunk = setLastDragonChunk;
+            this.shouldDestroyEnd = shouldDestroyEnd;
+        }
+
+        static SaveApi resolve(Class<?> saveClass) {
+            try {
+                return new SaveApi(
+                    saveClass.getMethod("resetCrystals"),
+                    saveClass.getMethod("resetPlayersInTemple"),
+                    saveClass.getMethod("setDestroyEnd", boolean.class),
+                    saveClass.getMethod("setPreventTempleDestruction", boolean.class),
+                    saveClass.getMethod("addDragonDeath"),
+                    saveClass.getMethod("setDragonDead", boolean.class),
+                    saveClass.getMethod("setLastDragonChunk", int.class, int.class),
+                    saveClass.getMethod("shouldDestroyEnd"));
+            } catch (ReflectiveOperationException broken) {
+                throw new IllegalStateException(
+                    "HEE's DragonSavefile API does not look like 1.12.32-GTNH: " + broken,
+                    broken);
+            }
+        }
+
+        /** True when HEE is already wiping DIM1, so this reset must not start. */
+        boolean destroyingEnd(Object save) {
+            try {
+                return Boolean.TRUE.equals(shouldDestroyEnd.invoke(save));
+            } catch (ReflectiveOperationException broken) {
+                throw new IllegalStateException("HEE call failed: shouldDestroyEnd: " + broken, broken);
+            }
         }
     }
 
@@ -532,6 +660,15 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
 
     private static void invoke(Class<?> owner, Object target, String name) {
         invokeWith(owner, target, name, new Class<?>[0]);
+    }
+
+    /** Calls a handle already resolved into {@link SaveApi}. */
+    private static void call(Method method, Object target, Object... args) {
+        try {
+            method.invoke(target, args);
+        } catch (ReflectiveOperationException broken) {
+            throw new IllegalStateException("HEE call failed: " + method.getName() + ": " + broken, broken);
+        }
     }
 
     private static void invokeWith(Class<?> owner, Object target, String name, Class<?>[] types, Object... args) {

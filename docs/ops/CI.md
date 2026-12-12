@@ -33,6 +33,8 @@ The smoke job asserts these lines:
 - `[FinalCastleBreak] armed`
 - `[GlassBreak] Blood Arsenal is not installed - skipped`
 
+`[EndFightReset] ARMED` is not asserted; the dev runtime has HEE, and the new SelfTest check runs only when HEE is present, so CI also sees no HEE code path.
+
 PickRank arms on the dev runtime because ServerUtilities 2.4.9 is a test-runtime dependency; a pack without ServerUtilities gets the clean skip line instead.
 
 Blood Arsenal is not on the dev runtime, so CI sees the GlassBreak skip line. The `[GlassBreak] armed ...` line only

@@ -147,4 +147,13 @@ public final class EndFightReset {
     public static byte crystalType(boolean barsPresent) {
         return barsPresent ? (byte) 1 : (byte) 2;
     }
+
+    /**
+     * A bedrock cap with open air above and something solid (HEE's obsidian
+     * spike) below is a crystal anchor. Air or end stone below is some other
+     * bedrock, not a spike.
+     */
+    public static boolean isAnchorCandidate(boolean bedrock, boolean airAbove, boolean endStoneBelow) {
+        return bedrock && airAbove && !endStoneBelow;
+    }
 }

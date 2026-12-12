@@ -52,7 +52,9 @@ public final class EndFightResetCommand extends CommandBase {
     @Override
     public boolean canCommandSenderUseCommand(ICommandSender sender) {
         if (sender instanceof EntityPlayerMP) {
-            return isServerOp((EntityPlayerMP) sender);
+            // Both gates: a real server op AND vanilla's own level-2 answer, so a
+            // level-1 or de-opped player is refused.
+            return isServerOp((EntityPlayerMP) sender) && super.canCommandSenderUseCommand(sender);
         }
         return super.canCommandSenderUseCommand(sender);
     }

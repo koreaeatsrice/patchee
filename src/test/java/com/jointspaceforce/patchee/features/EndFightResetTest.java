@@ -85,12 +85,11 @@ class EndFightResetTest {
     }
 
     @Test
-    void reportSummaryKeepsTheNoWipePromise() {
-        EndFightReset.Report report = new EndFightReset.Report(2, 7, true);
+    void zeroReportSummaryIsStillHonest() {
+        String summary = new EndFightReset.Report(0, 0, true).summary();
 
-        String summary = report.summary();
-        assertTrue(summary.contains("2 crystal"));
-        assertTrue(summary.contains("7 portal block"));
+        assertTrue(summary.contains("0 crystal"));
+        assertTrue(summary.contains("0 portal block"));
         assertTrue(summary.contains("No chunk, region file or dimension was wiped"));
     }
 
@@ -134,6 +133,18 @@ class EndFightResetTest {
     void rebuiltCrystalsUseBarsWhenTheRimSurvived() {
         assertEquals(2, EndFightReset.crystalType(false));
         assertEquals(1, EndFightReset.crystalType(true));
+    }
+
+    @Test
+    void onlyABedrockCapOnASpikeIsAnAnchor() {
+        // Bedrock cap + air above + HEE's obsidian spike below.
+        assertTrue(EndFightReset.isAnchorCandidate(true, true, false));
+        // End stone below is a different bedrock, not a spike.
+        assertFalse(EndFightReset.isAnchorCandidate(true, true, true));
+        // Something sits on the cap.
+        assertFalse(EndFightReset.isAnchorCandidate(true, false, false));
+        // Not bedrock at all.
+        assertFalse(EndFightReset.isAnchorCandidate(false, true, false));
     }
 
     @Test

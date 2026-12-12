@@ -1286,7 +1286,7 @@ public final class SelfTest {
         }
     }
 
-    // ---- 14. EndFightReset (/resetendfight command) -----------------------
+    // ---- 13. EndFightReset (/resetendfight command) -----------------------
 
     /**
      * The command must be in the server's command map and HEE's live fight save
@@ -1369,7 +1369,7 @@ public final class SelfTest {
         return text.toString();
     }
 
-    // ---- 13. PrimordialPearlSeedRecipe (pearl -> CropsNH seed) ------------
+    // ---- 14. PrimordialPearlSeedRecipe (pearl -> CropsNH seed) ------------
 
     /**
      * The Primordial Pearl seed recipe: both mods present, the switch on, and
