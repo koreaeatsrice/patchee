@@ -118,7 +118,7 @@ class PickRankTest {
         assertNull(result.newFormat);
         assertTrue(
             result.messages.get(0)
-                .contains("Novice"));
+                .contains("Novice cannot be picked"));
     }
 
     @Test

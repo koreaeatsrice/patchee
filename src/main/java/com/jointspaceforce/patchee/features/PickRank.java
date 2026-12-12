@@ -234,7 +234,7 @@ public final class PickRank {
         }
         if (!operator && isNovice(wanted)) {
             return Result
-                .refused("Novice cannot be picked — chat shows your own playtime rank. Operators may pick any rank.");
+                .refused("Novice cannot be picked — it would hide the rank you earned. Operators may pick any rank.");
         }
         RankChoice choice = match(choices, wanted);
         if (choice == null) {

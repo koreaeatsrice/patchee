@@ -160,6 +160,9 @@ public final class PickRankFeature implements Feature {
         }
         ServerUtilitiesRankBackend backend = new ServerUtilitiesRankBackend(new Reflective());
         event.registerServerCommand(new PickRankCommand(backend, log));
+        // These three lines need a running FML, so no unit test covers them: the
+        // listener's shape is pinned in PickRankCommandTest and the smoke job
+        // runs this registration on every build.
         FMLCommonHandler.instance()
             .bus()
             .register(new LoginGuard(backend, log));
