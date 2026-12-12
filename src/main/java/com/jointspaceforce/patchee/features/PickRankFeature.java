@@ -76,8 +76,9 @@ public final class PickRankFeature implements Feature {
             + "/pickrank lists them, /pickrank <rank> picks one, /pickrank auto goes back to automatic. "
             + "Aliases: /title and /ranktag. A player can never pick a rank they have not earned, so the admin "
             + "and staff tags stay out of reach. Novice is not a choice for a player without operator rights — it "
-            + "would hide their real playtime rank — and a saved Novice tag is cleared on login; an operator may "
-            + "pick any rank /pickrank can set. Needs ServerUtilities. Server-side only; clients need nothing.";
+            + "would hide their real playtime rank — and a saved tag that is still the Novice one is cleared on "
+            + "login; an operator may pick any rank /pickrank can set. Needs ServerUtilities. Server-side only; "
+            + "clients need nothing.";
     }
 
     @Override
@@ -176,7 +177,7 @@ public final class PickRankFeature implements Feature {
      * while ServerUtilities' ranks are not usable. A broken read is one warning
      * line, never a failed login.
      */
-    static final class LoginGuard {
+    public static final class LoginGuard {
 
         private final PickRankBackend backend;
         private final Logger log;
@@ -214,7 +215,7 @@ public final class PickRankFeature implements Feature {
             if (!backend.available()) {
                 return false;
             }
-            if (!PickRank.dropStoredNovicePick(operator, backend.currentFormat(name), backend.noviceFormat())) {
+            if (!PickRank.dropStoredNovicePick(operator, backend.currentFormat(name), backend.noviceFormat(name))) {
                 return false;
             }
             backend.reset(name);

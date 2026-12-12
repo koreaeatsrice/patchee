@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -22,6 +24,9 @@ import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Test;
 
 import com.jointspaceforce.patchee.core.reflect.Reflective;
+
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent;
 
 /**
  * The command shell around {@link PickRank}: registry metadata, the non-player
@@ -218,6 +223,35 @@ class PickRankCommandTest {
         assertNull(new PickRankCommand(backend, LOG).complete("Steve", false, new String[] { "" }));
     }
 
+    @Test
+    void aStoredNoviceTagReadsAsAutomaticInTheList() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        backend.current = NOVICE_FORMAT;
+        List<String> out = new ArrayList<String>();
+        new PickRankCommand(backend, LOG).handle("Steve", false, new String[] { "list" }, out::add);
+        assertTrue(
+            out.stream()
+                .anyMatch(line -> line.contains("Current:") && line.contains("automatic")));
+        assertFalse(
+            out.stream()
+                .anyMatch(line -> line.contains("custom")));
+    }
+
+    @Test
+    void theLoginGuardStaysInvokableByFml() throws Exception {
+        Class<?> guard = PickRankFeature.LoginGuard.class;
+        assertTrue(Modifier.isPublic(guard.getModifiers()), "FML builds its listener in another package");
+        Method login = guard.getMethod("onPlayerLogin", PlayerLoggedInEvent.class);
+        assertTrue(Modifier.isPublic(login.getModifiers()));
+        assertTrue(login.isAnnotationPresent(SubscribeEvent.class));
+    }
+
+    @Test
+    void theOperatorCheckRefusesAnAbsentPlayer() {
+        assertFalse(ServerOperator.isOperator(null));
+        assertFalse(ServerOperator.mayUseLevelTwo(null, PickRank.COMMAND));
+    }
+
     /** A backend with fixed answers; the command never reaches ServerUtilities in these tests. */
     private static final class FakeBackend implements PickRankBackend {
 
@@ -250,7 +284,7 @@ class PickRankCommandTest {
         }
 
         @Override
-        public String noviceFormat() {
+        public String noviceFormat(String playerName) {
             return NOVICE_FORMAT;
         }
 

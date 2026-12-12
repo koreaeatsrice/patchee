@@ -62,10 +62,18 @@ class PickRankTest {
     }
 
     @Test
-    void anEmptyListSaysSo() {
-        List<String> lines = PickRank.listLines("Steve", Collections.<PickRank.RankChoice>emptyList(), "", false);
+    void anEmptyListSaysWhatTheCallerCanActuallyDo() {
+        List<String> operator = PickRank.listLines("Steve", Collections.<PickRank.RankChoice>emptyList(), "", true);
         assertTrue(
-            lines.get(0)
+            operator.get(0)
+                .contains("no earned ranks"));
+
+        List<String> player = PickRank.listLines("Steve", Collections.<PickRank.RankChoice>emptyList(), "", false);
+        assertTrue(
+            player.get(0)
+                .contains("No rank tag you may pick"));
+        assertFalse(
+            player.get(0)
                 .contains("no earned ranks"));
     }
 

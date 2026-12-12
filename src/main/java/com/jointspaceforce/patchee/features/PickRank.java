@@ -261,10 +261,13 @@ public final class PickRank {
         boolean custom = currentFormat != null && !currentFormat.trim()
             .isEmpty();
         if (choices == null || choices.isEmpty()) {
-            lines.add("§7You have no earned ranks with a chat tag.");
-            lines.add("§7Ask an admin to give you a rank that sets §f" + NODE + "§7.");
-            if (!operator) {
-                lines.add("§7Novice is not a choice — chat shows your own playtime rank.");
+            if (operator) {
+                lines.add("§7You have no earned ranks with a chat tag.");
+                lines.add("§7Ask an admin to give you a rank that sets §f" + NODE + "§7.");
+            } else {
+                lines.add(
+                    "§7No rank tag you may pick — Novice is not a choice, and no higher rank with a tag is yours.");
+                lines.add("§7An admin can give you a higher rank that sets §f" + NODE + "§7.");
             }
             return lines;
         }

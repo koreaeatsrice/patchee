@@ -25,8 +25,7 @@ import com.mojang.authlib.GameProfile;
  * {@code Rank.getId()}, {@code Rank.getPriority()},
  * {@code PlayerRank.getActualParents()}, {@code Rank.getLocalPermission(String)},
  * {@code Rank.setPermission(String, Object)}, {@code Rank.clearCache()},
- * {@code Ranks.clearCache()} / {@code Ranks.save()}, {@code Ranks.getDefaultPlayerRank()},
- * {@code Ranks.universe},
+ * {@code Ranks.clearCache()} / {@code Ranks.save()}, {@code Ranks.universe},
  * {@code Universe.getPlayer(GameProfile)} and {@code Universe.clearCache()}.
  *
  * <p>
@@ -149,20 +148,25 @@ public final class ServerUtilitiesRankBackend implements PickRankBackend {
     }
 
     /**
-     * The Novice rung's own chat format: ServerUtilities' default player rank
-     * and its local {@code serverutilities.chat.name_format}. Used only to
-     * recognise a stored Novice pick; a shape without a default rank answers
-     * {@code ""} and nothing is dropped.
+     * The Novice rung's own chat format for this player, read from the same
+     * parents list the command offers, so the tag a stored pick is compared with
+     * is the exact tag picking that rank would have saved. A player without that
+     * rung answers {@code ""} and nothing is dropped.
      */
     @Override
-    public String noviceFormat() throws Exception {
+    public String noviceFormat(String playerName) throws Exception {
         Api a = api();
-        Object defaultRank = a.getDefaultPlayerRank.invoke(ranks(a));
-        if (defaultRank == null) {
+        Set<?> parents = (Set<?>) a.actualParents.invoke(playerRank(playerName, a));
+        if (parents == null) {
             return "";
         }
-        String format = (String) a.getLocalPermission.invoke(defaultRank, FORMAT_NODE);
-        return format == null ? "" : format;
+        for (Object parent : parents) {
+            if (PickRank.isNovice((String) a.getId.invoke(parent))) {
+                String format = (String) a.getLocalPermission.invoke(parent, FORMAT_NODE);
+                return format == null ? "" : format;
+            }
+        }
+        return "";
     }
 
     @Override
@@ -279,7 +283,6 @@ public final class ServerUtilitiesRankBackend implements PickRankBackend {
         private final Field instance;
         private final Method isActive;
         private final Method getPlayerRank;
-        private final Method getDefaultPlayerRank;
         private final Method ranksClearCache;
         private final Method save;
         private final Method getId;
@@ -293,7 +296,6 @@ public final class ServerUtilitiesRankBackend implements PickRankBackend {
             this.instance = ranks.getField("INSTANCE");
             this.isActive = ranks.getMethod("isActive");
             this.getPlayerRank = ranks.getMethod("getPlayerRank", EntityPlayer.class);
-            this.getDefaultPlayerRank = ranks.getMethod("getDefaultPlayerRank");
             this.ranksClearCache = ranks.getMethod("clearCache");
             this.save = ranks.getMethod("save");
             this.getId = rank.getMethod("getId");

@@ -21,9 +21,9 @@ import org.apache.logging.log4j.Logger;
  * its own beyond talking to a {@link PickRankBackend} and
  * {@link PickRank}. The only ranks it will accept are the ones the caller's own
  * ServerUtilities {@code PlayerRank.getActualParents()} returns, so an ordinary
- * player can never select the admin or staff tag. An operator's list is that
- * same earned list opened up: the Novice rung is added back and any earned rank
- * above the playtime ladder can be shown.
+ * player can never select the admin or staff tag. An operator keeps that same
+ * earned list untouched — the operator flag only stops the Novice removal — so
+ * any earned rank, Novice and the admin tag included, can be shown.
  */
 public final class PickRankCommand extends CommandBase {
 
@@ -99,7 +99,7 @@ public final class PickRankCommand extends CommandBase {
      *                 the Novice rung
      */
     void handle(String name, boolean operator, String[] args, MessageSink out) throws Exception {
-        String current = PickRank.effectiveFormat(operator, backend.currentFormat(name), backend.noviceFormat());
+        String current = PickRank.effectiveFormat(operator, backend.currentFormat(name), backend.noviceFormat(name));
         List<PickRank.RankChoice> choices = PickRank.pickable(backend.earnedRanks(name), operator);
         String word = "";
         if (args != null && args.length > 0 && args[0] != null) {
