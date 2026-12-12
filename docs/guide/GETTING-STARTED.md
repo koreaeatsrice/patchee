@@ -43,7 +43,7 @@ Stop the server, then start it again **the normal way**.
 Open the log file (`logs/latest.log`) and search for the word **`patchee`**. You should see lines like:
 
 ```
-[patchee] Patchee <version> — enabled=true dollyFix=true mattockFix=true superTankFix=true glassBreak=true veinConfig=true pollutionNoNegatives=true lightOverlay=true auroraBreak=true greenscreenHammer=true arcticFurBreak=true teamChunkCap=true pollutionVisuals=true finalCastleBreak=true enrichedFertilizerRecipe=true flintBlockCompressorRecipe=true primordialPearlSeedRecipe=true fishTrapMoves=true gtppFishTrap=true chestplateHoverLift=true chestplateHoldAltitude=true chestplateGroundGuard=true flightGravityCancel=true bootsJumpBoostHoverSuppress=true pickRank=true selfTest=false
+[patchee] Patchee <version> — enabled=true dollyFix=true mattockFix=true superTankFix=true glassBreak=true veinConfig=true pollutionNoNegatives=true lightOverlay=true auroraBreak=true greenscreenHammer=true arcticFurBreak=true teamChunkCap=true pollutionVisuals=true finalCastleBreak=true enrichedFertilizerRecipe=true flintBlockCompressorRecipe=true primordialPearlSeedRecipe=true fishTrapMoves=true gtppFishTrap=true chestplateHoverLift=true chestplateHoldAltitude=true chestplateGroundGuard=true flightGravityCancel=true bootsJumpBoostHoverSuppress=true pickRank=true endFightReset=true selfTest=false
 [DollyFix] Dolly now accepts 3 bee-housing class(es)
 [MattockFix] mattock shovel materials 3 -> 6 (+3)
 [SuperTankFix] armed — clears the debuffs only for clients that run Patchee; a stock client keeps GregTech's own debuff and timer
@@ -57,6 +57,7 @@ Open the log file (`logs/latest.log`) and search for the word **`patchee`**. You
 [GtppFishTrap] patched gtPlusPlus.core.container.ContainerFishTrap - plain shift-click drains caught fish into the player's inventory (func_82846_b; switches from config/patchee.cfg)
 [GlassBreak] armed - a player wearing 1 or more armour piece(s) is not cut by glass, and Chisel's Transparent Technical Block never cuts; bleeding potion id 121
 [PickRank] ARMED — /pickrank (aliases /title, /ranktag) registered for every player; only their own earned ranks can be picked
+[EndFightReset] ARMED — /resetendfight registered for server operators only
 ```
 
 The pollution-visuals step is client-only. On a dedicated server it does nothing and logs `[PollutionVisuals] dedicated server - no client renderer, skipped`.
@@ -73,6 +74,7 @@ If the server's or a client's existing `config/patchee.cfg` already says `enable
 - The `[FlintBlockCompressorRecipe]` line appears only when **GregTech + Chisel** are installed (`[FlintBlockCompressorRecipe] GregTech is not installed - flint block recipe skipped` or `[FlintBlockCompressorRecipe] Chisel is not installed - flint block recipe skipped` otherwise). It ends with the side it ran on. On the **server** the recipe works in the Compressor. On a **client that has Patchee** the line reads `(client)` and Patchee also drops NEI's cached recipe pages so the recipe shows up in NEI; a client without Patchee can still use the recipe in the machine.
 - The `[GlassBreak]` line appears only when **Blood Arsenal** is installed (`[GlassBreak] Blood Arsenal is not installed - skipped` otherwise). It runs on the server only — clients need nothing.
 - The `[PickRank]` line appears only when **ServerUtilities** is installed (`[PickRank] ServerUtilities is not installed — /pickrank not registered` otherwise). The command is for every player, not just admins. Players only ever see and pick ranks they have already earned.
+- The `[EndFightReset]` line appears only when **Hardcore Ender Expansion** is installed; without it the command is still registered and only says HEE is required.
 
 - A line that quotes a mod as not installed — for example **`[VeinConfig] VeinMiner not installed — skipped`** — is fine — it just means that mod is not in your pack.
 - A line that says **`failed — … left unchanged`** means the other mod changed shape. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).

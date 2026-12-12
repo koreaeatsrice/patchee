@@ -85,6 +85,16 @@ class EndFightResetTest {
     }
 
     @Test
+    void reportSummaryKeepsTheNoWipePromise() {
+        EndFightReset.Report report = new EndFightReset.Report(2, 7, true);
+
+        String summary = report.summary();
+        assertTrue(summary.contains("2 crystal"));
+        assertTrue(summary.contains("7 portal block"));
+        assertTrue(summary.contains("No chunk, region file or dimension was wiped"));
+    }
+
+    @Test
     void aBackendFailurePropagates() {
         FakeBackend backend = new FakeBackend();
         backend.failure = new IllegalStateException("boom");

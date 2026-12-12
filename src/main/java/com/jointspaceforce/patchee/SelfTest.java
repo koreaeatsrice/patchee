@@ -1286,6 +1286,8 @@ public final class SelfTest {
         }
     }
 
+    // ---- 14. EndFightReset (/resetendfight command) -----------------------
+
     /**
      * The command must be in the server's command map and HEE's live fight save
      * must be readable. Runs on the first tick, after FMLServerStartingEvent

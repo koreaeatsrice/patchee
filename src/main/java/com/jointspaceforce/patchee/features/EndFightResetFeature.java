@@ -64,7 +64,7 @@ public final class EndFightResetFeature implements Feature {
 
     @Override
     public String failureMessage() {
-        return "[EndFightReset] failed — /resetendfight was not registered";
+        return "[EndFightReset] boot check failed — the command is still registered at server start";
     }
 
     @Override

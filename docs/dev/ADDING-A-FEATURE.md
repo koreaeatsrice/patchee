@@ -83,7 +83,7 @@ registry.register(new DollyFeature())
 not edit `Config.java`, `CommonProxy.java` or `Patchee.java` for a plain feature: the config option, the boot
 banner field and the pipeline wiring are derived from the registry. A **command feature** is the one exception:
 it adds an `FMLServerStartingEvent` handler in `Patchee.java`, a matching `CommonProxy.serverStarting` method, and a
-`PickRankFeature.register(...)` call there, because a command can only be registered when the server starts.
+`PickRankFeature.register(...)` (or `EndFightResetFeature.register(...)`) call there, because a command can only be registered when the server starts.
 
 ## Step 4: settings, if any
 

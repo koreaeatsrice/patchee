@@ -3,6 +3,7 @@ package com.jointspaceforce.patchee.features;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
+import net.minecraft.command.WrongUsageException;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatComponentText;
@@ -43,17 +44,24 @@ public final class EndFightResetCommand extends CommandBase {
         return 2;
     }
 
+    /**
+     * Vanilla calls this from `/help` and tab-complete, so a permission
+     * predicate must never chat: it only answers yes or no. The refusal line
+     * lives in {@link #processCommand}.
+     */
     @Override
     public boolean canCommandSenderUseCommand(ICommandSender sender) {
-        if (sender instanceof EntityPlayerMP && !isServerOp((EntityPlayerMP) sender)) {
-            reply(sender, EndFightReset.Decision.NOT_OP.message);
-            return false;
+        if (sender instanceof EntityPlayerMP) {
+            return isServerOp((EntityPlayerMP) sender);
         }
         return super.canCommandSenderUseCommand(sender);
     }
 
     @Override
     public void processCommand(ICommandSender sender, String[] args) throws CommandException {
+        if (args.length != 0) {
+            throw new WrongUsageException(getCommandUsage(sender));
+        }
         boolean player = sender instanceof EntityPlayerMP;
         boolean op = !player || isServerOp((EntityPlayerMP) sender);
         if (!EndFightReset.mayUse(player, op)) {

@@ -90,11 +90,13 @@ public class CommonProxy {
             toggles.masterEnabled(),
             toggles.featureEnabled(PickRankFeature.ID),
             PickRankFeature.serverUtilitiesPresent());
-        if (skip != null) {
+        // /pickrank and /resetendfight are independent commands: a skip in one
+        // must never skip the other, so this is an if/else and never a return.
+        if (skip == null) {
+            PickRankFeature.register(event, Patchee.LOG);
+        } else {
             Patchee.LOG.info("[PickRank] {} — /pickrank not registered", skip);
-            return;
         }
-        PickRankFeature.register(event, Patchee.LOG);
 
         // Register even when HEE is absent so an op gets the "requires HEE"
         // chat line; the pipeline's targetClass gate logs the missing class once.

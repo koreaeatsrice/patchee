@@ -1,12 +1,14 @@
 package com.jointspaceforce.patchee.features;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.command.ICommandSender;
+import net.minecraft.command.WrongUsageException;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.util.IChatComponent;
@@ -39,12 +41,23 @@ class EndFightResetCommandTest {
         FakeSender console = new FakeSender();
 
         assertTrue(command.canCommandSenderUseCommand(console));
+        // A permission predicate must not chat: vanilla calls it for /help and tab-complete.
+        assertTrue(console.lines.isEmpty());
         command.processCommand(console, new String[0]);
 
         assertEquals(1, console.lines.size());
         assertTrue(
             console.lines.get(0)
                 .contains("1 crystal"));
+    }
+
+    @Test
+    void argumentsAreRejected() {
+        EndFightResetCommand command = new EndFightResetCommand(new FakeBackend(), LOG);
+        FakeSender console = new FakeSender();
+
+        assertThrows(WrongUsageException.class, () -> command.processCommand(console, new String[] { "x" }));
+        assertTrue(console.lines.isEmpty());
     }
 
     /** Always succeeds with one crystal and no portal blocks. */

@@ -4,9 +4,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
@@ -14,6 +12,8 @@ import net.minecraft.init.Blocks;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.IChunkProvider;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -40,9 +40,13 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
     private static final String DATA = "chylex.hee.system.savedata.WorldDataHandler";
     private static final String HEE_MODID = "HardcoreEnderExpansion";
 
-    private static final int ANCHOR_RADIUS = 120;
-    private static final int ANCHOR_MIN_Y = 70;
-    private static final int ANCHOR_MAX_Y = 110;
+    /**
+     * HEE places a spike when its chunk-corner distance is under 120, then offsets it up to 23 blocks, so the anchor
+     * can sit near 143 blocks from the centre.
+     */
+    private static final int ANCHOR_RADIUS = 144;
+    private static final int ANCHOR_MIN_Y = 40;
+    private static final int ANCHOR_MAX_Y = 120;
     /** Crystal anchors within 4 blocks of the egg belong to the exit portal, whose own disc is only 3.5. */
     private static final int PORTAL_CLEAR_RADIUS_SQ = 16;
     /**
@@ -65,8 +69,16 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
         if (world == null) {
             return false;
         }
-        // Chunk 0,0 owns the spawn; loading it makes the dragon's presence real.
-        world.getChunkFromChunkCoords(0, 0);
+        // The dragon may be far from spawn, so the chunk HEE saved (plus its
+        // neighbours) is forced first, and 0,0 as well; a failed read falls
+        // back to the 3x3 around the spawn chunk.
+        int[] lastChunk = savedDragonChunk();
+        if (lastChunk != null) {
+            loadChunksAround(world, lastChunk[0], lastChunk[1]);
+            world.getChunkFromChunkCoords(0, 0);
+        } else {
+            loadChunksAround(world, 0, 0);
+        }
         for (Entity entity : world.loadedEntityList) {
             if (entity != null && entity.getClass()
                 .getName()
@@ -75,6 +87,49 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
             }
         }
         return false;
+    }
+
+    /**
+     * HEE's saved last dragon chunk, in chunk coordinates, or {@code null} when
+     * the save cannot be read — presence is then decided around spawn only.
+     */
+    private static int[] savedDragonChunk() {
+        try {
+            Class<?> saveClass = mustClass(SAVEFILE, "HEE's DragonSavefile");
+            Class<?> dataClass = mustClass(DATA, "HEE's WorldDataHandler");
+            return lastDragonChunk(saveClass, dragonSave(dataClass, saveClass));
+        } catch (RuntimeException | LinkageError unreadable) {
+            LOG.debug("[EndFightReset] could not read HEE's dragon save; scanning around 0,0", unreadable);
+            return null;
+        }
+    }
+
+    /** {@code DragonSavefile.getLastDragonChunk()}, as {@code {chunkX, chunkZ}}, or {@code null}. */
+    private static int[] lastDragonChunk(Class<?> saveClass, Object save) {
+        try {
+            Object chunk = saveClass.getMethod("getLastDragonChunk")
+                .invoke(save);
+            if (chunk == null) {
+                return null;
+            }
+            Class<?> chunkClass = chunk.getClass();
+            return new int[] { chunkClass.getField("chunkXPos")
+                .getInt(chunk),
+                chunkClass.getField("chunkZPos")
+                    .getInt(chunk) };
+        } catch (ReflectiveOperationException | RuntimeException broken) {
+            LOG.debug("[EndFightReset] could not read HEE's last dragon chunk", broken);
+            return null;
+        }
+    }
+
+    /** Force-loads one chunk and its 3x3 neighbours, so a waiting dragon is in the entity list. */
+    private static void loadChunksAround(WorldServer world, int chunkX, int chunkZ) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                world.getChunkFromChunkCoords(chunkX + dx, chunkZ + dz);
+            }
+        }
     }
 
     @Override
@@ -91,8 +146,21 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
         Object save = dragonSave(dataClass, saveClass);
         int[] egg = portalEgg(saveClass, save);
 
+        // Every reflective handle is resolved before the first block or entity
+        // changes, so a shape mismatch cannot leave the fight half rebuilt.
+        CrystalApi crystalApi = CrystalApi.resolve(saveClass);
+        Constructor<?> dragonConstructor;
+        try {
+            dragonConstructor = dragonClass.getConstructor(World.class);
+        } catch (ReflectiveOperationException broken) {
+            throw new IllegalStateException("could not create HEE's dragon: " + broken, broken);
+        }
+
+        boolean portalPresent = EndFightReset.plausiblePortalEggY(egg[1])
+            && isPortalPresent(world, egg[0], egg[1] - 4, egg[2]);
+
         // Scan first: an empty anchor list must abort before ANY block or entity changes.
-        List<int[]> anchors = scanAnchors(world, egg[0], egg[2]);
+        List<int[]> anchors = scanAnchors(world, egg[0], egg[2], portalPresent);
         if (anchors.isEmpty()) {
             throw new IllegalStateException("no crystal anchors found in DIM1");
         }
@@ -104,7 +172,7 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
         // crystal, and resetCrystals() clears the whole map, so it must run
         // before the rebuild or the fresh keys would be wiped straight away.
         invoke(saveClass, save, "resetCrystals");
-        int crystals = rebuildCrystals(world, saveClass, save, anchors);
+        int crystals = rebuildCrystals(world, crystalApi, save, anchors);
 
         // Order matters: then the temple/End flags, then mark a death and
         // un-dead the dragon so HEE treats this as a new fight.
@@ -118,8 +186,7 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
         world.getChunkFromChunkCoords(0, 0);
         Entity dragon;
         try {
-            Constructor<?> constructor = dragonClass.getConstructor(World.class);
-            dragon = (Entity) constructor.newInstance(world);
+            dragon = (Entity) dragonConstructor.newInstance(world);
         } catch (ReflectiveOperationException broken) {
             throw new IllegalStateException("could not create HEE's dragon: " + broken, broken);
         }
@@ -257,50 +324,52 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
      * A column counts once, at its highest bedrock cap with air directly above;
      * the portal area is skipped so the exit portal's own bedrock is never
      * mistaken for an anchor.
+     *
+     * <p>
+     * Only chunks that already exist are walked (a scan never generates terrain),
+     * and only the columns inside {@link #ANCHOR_RADIUS} of the island centre.
      */
-    private static List<int[]> scanAnchors(World world, int eggX, int eggZ) {
+    private static List<int[]> scanAnchors(WorldServer world, int eggX, int eggZ, boolean portalPresent) {
         List<int[]> anchors = new ArrayList<int[]>();
-        Set<Long> seen = new HashSet<Long>();
-        for (int x = -ANCHOR_RADIUS; x <= ANCHOR_RADIUS; x++) {
-            for (int z = -ANCHOR_RADIUS; z <= ANCHOR_RADIUS; z++) {
-                int dx = x - eggX;
-                int dz = z - eggZ;
-                if (dx * dx + dz * dz <= PORTAL_CLEAR_RADIUS_SQ) {
+        IChunkProvider provider = world.getChunkProvider();
+        for (int cx = -9; cx <= 9; cx++) {
+            for (int cz = -9; cz <= 9; cz++) {
+                if (!provider.chunkExists(cx, cz)) {
+                    // Never generate terrain to look for an anchor.
                     continue;
                 }
-                for (int y = ANCHOR_MAX_Y; y >= ANCHOR_MIN_Y; y--) {
-                    if (world.getBlock(x, y, z) != Blocks.bedrock || world.getBlock(x, y + 1, z) != Blocks.air) {
+                Chunk chunk = world.getChunkFromChunkCoords(cx, cz);
+                for (int localX = 0; localX < 16; localX++) {
+                    int worldX = (cx << 4) + localX;
+                    if (worldX > ANCHOR_RADIUS || worldX < -ANCHOR_RADIUS) {
                         continue;
                     }
-                    if (seen.add(((long) x << 32) ^ (z & 0xFFFFFFFFL))) {
-                        anchors.add(new int[] { x, y, z });
+                    for (int localZ = 0; localZ < 16; localZ++) {
+                        int worldZ = (cz << 4) + localZ;
+                        if (worldZ > ANCHOR_RADIUS || worldZ < -ANCHOR_RADIUS) {
+                            continue;
+                        }
+                        int dx = worldX - eggX;
+                        int dz = worldZ - eggZ;
+                        if (portalPresent && dx * dx + dz * dz <= PORTAL_CLEAR_RADIUS_SQ) {
+                            continue;
+                        }
+                        for (int y = ANCHOR_MAX_Y; y >= ANCHOR_MIN_Y; y--) {
+                            if (chunk.getBlock(localX, y, localZ) == Blocks.bedrock
+                                && chunk.getBlock(localX, y + 1, localZ) == Blocks.air) {
+                                anchors.add(new int[] { worldX, y, worldZ });
+                                break;
+                            }
+                        }
                     }
-                    break;
                 }
             }
         }
         return anchors;
     }
 
-    private static int rebuildCrystals(WorldServer world, Class<?> saveClass, Object save, List<int[]> anchors)
+    private static int rebuildCrystals(WorldServer world, CrystalApi api, Object save, List<int[]> anchors)
         throws Exception {
-        Class<?> crystalClass = mustClass(CRYSTAL, "HEE's EntityBlockEnderCrystal");
-        Method addCrystal;
-        Method setType;
-        Method setKey;
-        Field typeField;
-        Constructor<?> constructor;
-        try {
-            addCrystal = saveClass.getMethod("addCrystal", int.class, int.class, int.class);
-            setType = crystalClass.getMethod("setCrystalType", byte.class);
-            setKey = crystalClass.getMethod("setCrystalKey", String.class);
-            constructor = crystalClass.getConstructor(World.class);
-            typeField = crystalClass.getDeclaredField("crystalType");
-            typeField.setAccessible(true);
-        } catch (ReflectiveOperationException broken) {
-            throw new IllegalStateException("HEE's crystal API does not look like 1.12.32-GTNH: " + broken, broken);
-        }
-
         int rebuilt = 0;
         for (int[] anchor : anchors) {
             int x = anchor[0];
@@ -309,25 +378,25 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
             world.getChunkFromChunkCoords(x >> 4, z >> 4);
 
             // A still-loaded crystal keeps its break type; only the entity knows it.
-            Byte captured = removeCrystalsAt(world, x, y, z, typeField);
+            Byte captured = removeCrystalsAt(world, x, y, z, api.typeField);
             boolean bars = hasBars(world, x, y, z);
             byte type = captured != null ? captured : EndFightReset.crystalType(bars);
 
             Entity crystal;
             try {
-                crystal = (Entity) constructor.newInstance(world);
+                crystal = (Entity) api.constructor.newInstance(world);
             } catch (ReflectiveOperationException broken) {
                 throw new IllegalStateException("could not create HEE's ender crystal: " + broken, broken);
             }
             crystal.setLocationAndAngles(x + 0.5D, y, z + 0.5D, world.rand.nextFloat() * 360F, 0F);
-            setType.invoke(crystal, type);
+            api.setType.invoke(crystal, type);
             boolean spawned = world.spawnEntityInWorld(crystal);
             if (!spawned) {
                 throw new IllegalStateException("DIM1 refused a rebuilt crystal at " + x + " " + y + " " + z);
             }
 
-            String key = (String) addCrystal.invoke(save, x, y, z);
-            setKey.invoke(crystal, key);
+            String key = (String) api.addCrystal.invoke(save, x, y, z);
+            api.setKey.invoke(crystal, key);
             rebuilt++;
         }
         return rebuilt;
@@ -347,7 +416,7 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
                 || (int) Math.floor(entity.posZ) != z) {
                 continue;
             }
-            if (captured == null) {
+            if (captured == null && typeField != null) {
                 try {
                     captured = typeField.getByte(entity);
                 } catch (IllegalAccessException unreadable) {
@@ -363,10 +432,67 @@ public final class HeeEndFightBackend implements EndFightResetBackend {
         return captured;
     }
 
+    /** True when any part of the spike's iron-bar rim survives at the cap height. */
     private static boolean hasBars(World world, int x, int y, int z) {
-        return world.getBlock(x + 1, y, z) == Blocks.iron_bars || world.getBlock(x - 1, y, z) == Blocks.iron_bars
-            || world.getBlock(x, y, z + 1) == Blocks.iron_bars
-            || world.getBlock(x, y, z - 1) == Blocks.iron_bars;
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dz = -4; dz <= 4; dz++) {
+                if (world.getBlock(x + dx, y, z + dz) == Blocks.iron_bars) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Every reflective handle the crystal rebuild needs, resolved once before the
+     * first block or entity changes. A missing {@code crystalType} field only
+     * costs the cosmetic break-type capture, so it is a warning, never a failure.
+     */
+    private static final class CrystalApi {
+
+        final Class<?> crystalClass;
+        final Method addCrystal;
+        final Method setType;
+        final Method setKey;
+        /** {@code null} when HEE's crystal has no readable type field. */
+        final Field typeField;
+        final Constructor<?> constructor;
+
+        private CrystalApi(Class<?> crystalClass, Method addCrystal, Method setType, Method setKey, Field typeField,
+            Constructor<?> constructor) {
+            this.crystalClass = crystalClass;
+            this.addCrystal = addCrystal;
+            this.setType = setType;
+            this.setKey = setKey;
+            this.typeField = typeField;
+            this.constructor = constructor;
+        }
+
+        static CrystalApi resolve(Class<?> saveClass) {
+            Class<?> crystalClass = mustClass(CRYSTAL, "HEE's EntityBlockEnderCrystal");
+            Method addCrystal;
+            Method setType;
+            Method setKey;
+            Constructor<?> constructor;
+            try {
+                addCrystal = saveClass.getMethod("addCrystal", int.class, int.class, int.class);
+                setType = crystalClass.getMethod("setCrystalType", byte.class);
+                setKey = crystalClass.getMethod("setCrystalKey", String.class);
+                constructor = crystalClass.getConstructor(World.class);
+            } catch (ReflectiveOperationException broken) {
+                throw new IllegalStateException("HEE's crystal API does not look like 1.12.32-GTNH: " + broken, broken);
+            }
+            Field typeField = null;
+            try {
+                typeField = crystalClass.getDeclaredField("crystalType");
+                typeField.setAccessible(true);
+            } catch (ReflectiveOperationException | RuntimeException missing) {
+                // Cosmetic only: a rebuilt crystal falls back to BLAST/BARS.
+                LOG.warn("[EndFightReset] HEE's crystal has no crystalType field; captured break types are skipped");
+            }
+            return new CrystalApi(crystalClass, addCrystal, setType, setKey, typeField, constructor);
+        }
     }
 
     // ---- small helpers -----------------------------------------------------
