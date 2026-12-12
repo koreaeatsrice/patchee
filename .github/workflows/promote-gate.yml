@@ -1,0 +1,19 @@
+name: Promote Gate
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  staging-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Promotion must come from staging
+        if: github.head_ref != 'staging' && !startsWith(github.head_ref, 'dependabot/')
+        run: |
+          echo 'PRs into main must come FROM the staging branch.'
+          echo 'Land your change on staging first, then promote staging to main.'
+          exit 1
+      - name: Gate passed
+        if: github.head_ref == 'staging' || startsWith(github.head_ref, 'dependabot/')
+        run: echo 'Promotion branch OK.'
