@@ -142,7 +142,14 @@ public final class PickRankCommand extends CommandBase {
             return null;
         }
         EntityPlayerMP player = (EntityPlayerMP) sender;
-        return complete(player.getCommandSenderName(), isOperator(player), args);
+        boolean operator;
+        try {
+            operator = isOperator(player);
+        } catch (Exception | LinkageError unreadable) {
+            log.debug("[PickRank] could not answer tab completion", unreadable);
+            return null;
+        }
+        return complete(player.getCommandSenderName(), operator, args);
     }
 
     /** Tab completion with the failure path isolated, so a broken backend answers null instead of throwing. */

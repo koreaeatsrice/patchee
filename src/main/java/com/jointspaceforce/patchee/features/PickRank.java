@@ -299,7 +299,7 @@ public final class PickRank {
             lines.add("§7Current: §fautomatic §7— your highest-priority rank's tag.");
         }
         if (!operator) {
-            lines.add("§7Novice is not a choice — chat shows your own playtime rank.");
+            lines.add("§7Novice is not a choice — it would hide the rank you earned.");
         }
         lines.add("§7Pick one with §f/pickrank <rank>§7, or go back to automatic with §f/pickrank auto§7.");
         return lines;

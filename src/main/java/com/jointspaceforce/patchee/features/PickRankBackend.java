@@ -26,8 +26,9 @@ public interface PickRankBackend {
      * The Novice rung's own chat format for this player — the local
      * {@code serverutilities.chat.name_format} of the earned rank whose id is
      * {@link PickRank#NOVICE_ID} — or {@code ""} when that rung is not among the
-     * player's ranks. Used only to recognise a stored Novice pick, and read
-     * lazily so a shape without it costs the login check and nothing else.
+     * player's ranks. Used only to recognise a stored Novice pick, and read per
+     * call rather than cached with the reflection shape, so a ServerUtilities
+     * without it costs one login check and nothing else.
      */
     String noviceFormat(String playerName) throws Exception;
 
