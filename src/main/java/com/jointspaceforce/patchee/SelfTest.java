@@ -37,6 +37,8 @@ import com.jointspaceforce.patchee.core.reflect.Reflective;
 import com.jointspaceforce.patchee.features.ArcticFurBreakFeature;
 import com.jointspaceforce.patchee.features.AuroraBreakFeature;
 import com.jointspaceforce.patchee.features.DollyFeature;
+import com.jointspaceforce.patchee.features.EndFightReset;
+import com.jointspaceforce.patchee.features.EndFightResetFeature;
 import com.jointspaceforce.patchee.features.EnrichedFertilizerRecipeFeature;
 import com.jointspaceforce.patchee.features.FinalCastleBreak;
 import com.jointspaceforce.patchee.features.FinalCastleBreakFeature;
@@ -158,6 +160,7 @@ public final class SelfTest {
         checkGtppFishTrap(toggles);
         checkGlassBreak(toggles);
         checkPickRank(toggles);
+        checkEndFightReset(toggles);
         checkPrimordialPearlSeedRecipe(toggles);
 
         Patchee.LOG.info("[SelfTest] result: {} passed, {} failed", passed, failed);
@@ -1283,6 +1286,50 @@ public final class SelfTest {
         }
     }
 
+    // ---- 13. EndFightReset (/resetendfight command) -----------------------
+
+    /**
+     * The command must be in the server's command map and HEE's live fight save
+     * must be readable. Runs on the first tick, after FMLServerStartingEvent
+     * registered it. A missing or disabled HEE is a SKIP, never a FAIL.
+     */
+    private void checkEndFightReset(Toggles toggles) {
+        if (FMLCommonHandler.instance()
+            .getSide() != Side.SERVER) {
+            Patchee.LOG.info("[SelfTest] SKIP endfightreset — server-side feature, this is a client");
+            return;
+        }
+        if (!toggles.featureEnabled(EndFightResetFeature.ID)) {
+            Patchee.LOG.info("[SelfTest] SKIP endfightreset — feature disabled in config");
+            return;
+        }
+        if (!EndFightResetFeature.heePresent()) {
+            Patchee.LOG.info("[SelfTest] SKIP endfightreset — Hardcore Ender Expansion is not installed");
+            return;
+        }
+        try {
+            Map<?, ?> commands = MinecraftServer.getServer()
+                .getCommandManager()
+                .getCommands();
+            boolean registered = commands.containsKey(EndFightReset.COMMAND);
+            Object save = Class.forName("chylex.hee.system.savedata.WorldDataHandler")
+                .getMethod("get", Class.class)
+                .invoke(null, Class.forName("chylex.hee.system.savedata.types.DragonSavefile"));
+            int tracked = (Integer) save.getClass()
+                .getMethod("countCrystals")
+                .invoke(save);
+            check(
+                "endfightreset — /resetendfight registered=" + registered
+                    + ", HEE=present, "
+                    + tracked
+                    + " crystal key(s) tracked",
+                registered);
+        } catch (Exception | LinkageError broken) {
+            Patchee.LOG.error("[SelfTest] FAIL endfightreset — the live check crashed", broken);
+            failed++;
+        }
+    }
+
     /** One enum constant by name, or {@code null}. */
     private static Object enumValue(Class<?> type, String name) {
         for (Object constant : type.getEnumConstants()) {
@@ -1322,7 +1369,7 @@ public final class SelfTest {
         return text.toString();
     }
 
-    // ---- 13. PrimordialPearlSeedRecipe (pearl -> CropsNH seed) ------------
+    // ---- 14. PrimordialPearlSeedRecipe (pearl -> CropsNH seed) ------------
 
     /**
      * The Primordial Pearl seed recipe: both mods present, the switch on, and

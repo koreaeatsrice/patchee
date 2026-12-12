@@ -11,7 +11,7 @@ import cpw.mods.fml.common.event.FMLServerStartedEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 
 /**
- * Patchee — a small GTNH 1.7.10 addon that fixes twenty-four cross-mod annoyances
+ * Patchee — a small GTNH 1.7.10 addon that fixes twenty-five cross-mod annoyances
  * without editing any other mod's jar. The fixes are registered in one place,
  * {@link com.jointspaceforce.patchee.features.PatcheeFeatures}.
  *
@@ -123,6 +123,13 @@ import cpw.mods.fml.common.event.FMLServerStartingEvent;
  * no recipe for it, so the block could not be made. Patchee adds a Compressor
  * recipe: 9 flint -> 1 block at 2 EU/t for 300 ticks
  * ({@link com.jointspaceforce.patchee.features.FlintBlockCompressorRecipeFeature}).
+ *
+ * <p>
+ * 15. <b>End fight reset.</b> Server operators can run {@code /resetendfight} to put
+ * Hardcore Ender Expansion's dragon fight back in the End without deleting DIM1: the
+ * exit portal is cleared, the healing crystals are rebuilt on their bedrock anchors, a
+ * fresh dragon spawns at 0 128 0, and HEE's fight save state is reset and saved. See
+ * {@link com.jointspaceforce.patchee.features.EndFightResetFeature}.
  *
  * <p>
  * Most fixes are reflection-based against verified runtime names. Ten of them
