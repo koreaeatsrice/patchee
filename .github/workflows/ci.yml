@@ -167,7 +167,9 @@ jobs:
   # A signed statement that this jar was built from this repository at this commit, by
   # this workflow. Anyone can check it later with `gh attestation verify <jar> -R
   # koreaeatsrice/patchee`. actions/attest replaces actions/attest-build-provenance,
-  # which GitHub superseded. Artifact attestations are free on public repositories.
+  # which GitHub superseded. Version 4 is used because it generates the SLSA provenance
+  # predicate itself; version 3 requires one to be written by hand. Artifact attestations
+  # are free on public repositories.
   attest:
     name: Attest release jar
     runs-on: ubuntu-24.04
@@ -190,6 +192,6 @@ jobs:
           path: dist
 
       - name: Attest the jar (SLSA build provenance)
-        uses: actions/attest@v3
+        uses: actions/attest@v4
         with:
           subject-path: dist/*.jar

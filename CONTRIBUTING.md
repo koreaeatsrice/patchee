@@ -37,7 +37,7 @@ request, because they trigger on something a pull request is not:
 
 | Leg | Trigger | Why it cannot run before the merge | Manual path |
 |---|---|---|---|
-| `deploy-spt.yml` | push to `main` | A pull request is not a push to `main`; the workflow file only exists on `main` after the merge. | Actions -> Deploy SPT (staging) -> Run workflow, on any branch. |
+| `deploy-spt.yml` | push to `main` | A pull request is not a push to `main`; the workflow file only exists on `main` after the merge. | Actions -> Deploy SPT (staging) -> Run workflow, on any branch. The entry appears in the Actions tab only once the file is on `main`, so the first merge runs unattended. |
 | `release.yml` | manual dispatch, tag `v*` | It tags and publishes; running it from a branch would release unreviewed code. | Actions -> Release -> Run workflow with `dry_run` first. |
 | `deploy-prod-drop` job | part of `release.yml` | It drops a jar on the live GTNH server, so it needs a real release and the environment approval. | Same dispatch, after the draft release exists. |
 

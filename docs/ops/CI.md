@@ -22,7 +22,7 @@ The contributor-facing view of the same flow is [CONTRIBUTING.md](../../CONTRIBU
 | `Build & Format` | Validates the wrapper, sets up JDK 17 and JDK 25, runs `./gradlew build --no-daemon`, uploads `build/libs/*.jar` excluding `-dev` and `-sources`. |
 | `Server smoke test (self-test must pass)` | Builds a throwaway server in `run/server`, writes `config/patchee.cfg` with `runSelfTest=true`, boots `./gradlew runServer` under a 900-second timeout, waits for `[SelfTest] result:`, then greps the expected lines and `0 failed`. |
 | `Release Engine Tests` | `python3 -m unittest -v test_release` in `.github/scripts`. |
-| `Attest release jar` | `actions/attest` over `build/libs/*.jar`, signed through the job's own `id-token`. Skipped on a pull request opened from a fork, which has a read-only token. |
+| `Attest release jar` | `actions/attest` over the jar artifact this run uploaded, signed through the job's own `id-token`. Skipped on a pull request opened from a fork, which has a read-only token. |
 
 
 The smoke job asserts these lines:
@@ -81,11 +81,14 @@ Runs on every push to `main`, that is every merged pull request, and by hand fro
 jar, copies it into the test instance's `Minecraft/mods/`, renames every older live jar to `.bak-<UTC stamp>`,
 and then:
 
-1. counts the players. The helper `/home/amp/findplayer.sh` is used when it exists; otherwise the join/leave
-   balance of this boot's `fml-server-latest.log`. A stopped instance counts as zero.
+1. counts the players. The helper `/home/amp/findplayer.sh` is used when it exists; otherwise the balance of
+   `logged in with entity id` against `lost connection: ` in this boot's `fml-server-latest.log`, which is how
+   1.7.10 records a join and a leave. A stopped instance counts as zero; a table or log it cannot read counts as
+   unknown. The count is read again immediately before the restart.
 2. with zero players it turns `B:runSelfTest=true` on for one boot, restarts the instance with
-   `ampinstmgr -r`, and waits up to 300 seconds for `[SelfTest] result: ... 0 failed` below the
-   `Examining <jar> to load` line. The config flag is put back afterwards.
+   `ampinstmgr -r`, and waits up to 300 seconds for a new boot that loads the jar and prints
+   `[SelfTest] result: ... 0 failed`. A new boot means the log shrank and was written after the restart, so a
+   line from the previous boot cannot pass the check. The config flag is put back afterwards.
 3. on a failed probe it renames the new jar to `.failed-<UTC stamp>`, puts the previous jar back, restarts and
    waits for that jar to load.
 4. with one or more players, or a count it cannot prove, it leaves the jar in place and exits green with a note:

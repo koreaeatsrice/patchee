@@ -162,8 +162,9 @@ jobs:
 
       # A signed statement that this release asset was built by this workflow from this
       # tag. Check it later with `gh attestation verify <jar> -R koreaeatsrice/patchee`.
+      # actions/attest v4 generates the SLSA provenance predicate itself.
       - name: Attest the released jar
-        uses: actions/attest@v3
+        uses: actions/attest@v4
         with:
           subject-path: release-assets/*.jar
 
@@ -248,6 +249,11 @@ jobs:
             mv "$f" "$f.bak-$ts"
           done
           rm -f /tmp/patchee-release.jar
+          live=$(ls -1 "$mods"/patchee-*.jar 2>/dev/null | wc -l || true)
+          if [ "$live" != "1" ]; then
+            echo "::error::expected exactly one live patchee jar, found $live"
+            exit 1
+          fi
           got=$(sha256sum "$mods/$jar" | cut -d' ' -f1)
           echo "remote $got  $jar"
           if [ "$got" != "$want" ]; then

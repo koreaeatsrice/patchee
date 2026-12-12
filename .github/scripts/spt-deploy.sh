@@ -51,19 +51,42 @@ log() { echo "[spt-deploy] $*"; }
 
 [ -d "$MODS" ] || { echo "ERROR: $MODS does not exist"; exit 1; }
 
-instance_running() {
-  su -l amp -s /bin/bash -c "ampinstmgr status '$INSTANCE'" 2>/dev/null \
-    | grep -F "$INSTANCE" | grep -q '✓'
-}
-
-# The count of players on this instance. Zero when the server is down. The helper script
-# is the owner's convention; the join/leave balance in this boot's log is the fallback.
-# "unknown" means the count cannot be proven, and the caller then does not restart.
-player_count() {
-  if ! instance_running; then
-    echo 0
+# up, down, or unknown. `ampinstmgr status <name>` ignores the name and prints the whole
+# table, so the table is read once and the exact first column is matched. An unreadable
+# table is "unknown", never "down": the caller then does not restart.
+instance_state() {
+  local out row
+  out=$(su -l amp -s /bin/bash -c "ampinstmgr status" 2>/dev/null) || true
+  if [ -z "${out:-}" ]; then
+    echo unknown
     return
   fi
+  row=$(printf '%s\n' "$out" | awk -F'│' -v name="$INSTANCE" '
+    {
+      n = $1
+      gsub(/^[ \t]+|[ \t]+$/, "", n)
+      if (n == name) {
+        u = $6
+        gsub(/[ \t]/, "", u)
+        print (u == "✓" ? "up" : "down")
+        exit
+      }
+    }')
+  echo "${row:-unknown}"
+}
+
+# The count of players on this instance. A stopped instance has none. The helper script is
+# the owner's convention; the fallback is the balance of this boot's log, which on 1.7.10
+# records a join as "logged in with entity id" and a leave as "lost connection: ".
+# "unknown" means the count cannot be proven, and the caller then does not restart.
+player_count() {
+  local state helper count joined left balance
+  state=$(instance_state)
+  case "$state" in
+    down) echo 0; return ;;
+    up) ;;
+    *) echo unknown; return ;;
+  esac
   for helper in /home/amp/findplayer.sh /usr/local/bin/findplayer.sh /usr/local/sbin/findplayer.sh; do
     if [ -x "$helper" ]; then
       count=$("$helper" "$INSTANCE" 2>/dev/null | grep -oE '[0-9]+' | tail -1 || true)
@@ -73,16 +96,19 @@ player_count() {
       fi
     fi
   done
-  if [ -r "$LOG" ]; then
-    joined=$(grep -c ' joined the game' "$LOG" 2>/dev/null || true)
-    left=$(grep -c ' left the game' "$LOG" 2>/dev/null || true)
-    balance=$(( ${joined:-0} - ${left:-0} ))
-    if [ "$balance" -ge 0 ]; then
-      echo "$balance"
-      return
-    fi
+  if [ ! -r "$LOG" ] || ! grep -q "Done (" "$LOG" 2>/dev/null; then
+    echo unknown
+    return
   fi
-  echo unknown
+  joined=$(grep -c 'logged in with entity id' "$LOG" 2>/dev/null || true)
+  left=$(grep -c 'lost connection: ' "$LOG" 2>/dev/null || true)
+  balance=$(( ${joined:-0} - ${left:-0} ))
+  if [ "$balance" -lt 0 ]; then
+    # More disconnects than joins: a failed login or a kicked duplicate connection. The
+    # server is at worst empty, so 0 is the safe answer for the restart gate.
+    balance=0
+  fi
+  echo "$balance"
 }
 
 restart_instance() {
@@ -90,28 +116,44 @@ restart_instance() {
   su -l amp -s /bin/bash -c "ampinstmgr -r '$INSTANCE'"
 }
 
-# Waits for the named jar to be the last jar Forge examined, so a stale line from an
-# earlier boot cannot pass the check. With a self-test it also waits for a result line
-# below that, and fails unless the result is "0 failed".
+# Waits for a NEW boot in the log, then for the named jar to load in it. A new boot is
+# proven by the file being smaller than before the restart and written after it, so a
+# stale line from the previous boot cannot pass the check. With a self-test it also waits
+# for a result line in that boot, and fails unless the result is "0 failed".
 probe() {
-  local jar="$1" want_selftest="$2" waited=0 line result
-  log "waiting for $jar to load (up to ${PROBE_TIMEOUT}s, self-test=$want_selftest)"
+  local jar="$1" want_selftest="$2" before_size="$3" started="$4"
+  local waited=0 size mtime fresh result
+  log "waiting for a new boot and $jar to load (up to ${PROBE_TIMEOUT}s, self-test=$want_selftest)"
   while [ "$waited" -lt "$PROBE_TIMEOUT" ]; do
+    fresh=0
     if [ -f "$LOG" ]; then
-      line=$(grep -n "Examining .* to load" "$LOG" 2>/dev/null | tail -1 | cut -d: -f1 || true)
-      if [ -n "${line:-}" ] && tail -n +"$line" "$LOG" | head -1 | grep -q "Examining $jar to load"; then
+      size=$(stat -c%s "$LOG" 2>/dev/null || echo 0)
+      mtime=$(stat -c%Y "$LOG" 2>/dev/null || echo 0)
+      if [ "$mtime" -ge "$started" ]; then
+        if [ "$before_size" -eq 0 ] || [ "$size" -lt "$before_size" ]; then
+          fresh=1
+        fi
+      fi
+    fi
+    if [ "$fresh" = 1 ]; then
+      if [ -z "$jar" ]; then
+        if grep -q "Done (" "$LOG" 2>/dev/null; then
+          log "booted with no patchee jar"
+          return 0
+        fi
+      elif grep -q "Examining $jar to load" "$LOG" 2>/dev/null; then
         if [ "$want_selftest" != "yes" ]; then
           log "loaded: Examining $jar to load"
           return 0
         fi
-        result=$(tail -n +"$line" "$LOG" | grep "\[SelfTest\] result:" | tail -1 || true)
+        result=$(grep "\[SelfTest\] result:" "$LOG" 2>/dev/null | tail -1 || true)
         if [ -n "${result:-}" ]; then
           echo "$result"
           case "$result" in
             *", 0 failed"*) return 0 ;;
             *)
               echo "ERROR: self-test reported a failure:"
-              tail -n +"$line" "$LOG" | grep "\[SelfTest\] FAIL" | tail -10 || true
+              grep "\[SelfTest\] FAIL" "$LOG" | tail -10 || true
               return 1
               ;;
           esac
@@ -126,9 +168,14 @@ probe() {
   return 1
 }
 
+log_size() { if [ -f "$LOG" ]; then stat -c%s "$LOG" 2>/dev/null || echo 0; else echo 0; fi; }
+
 # --- 1. what is live now, and is it safe to bounce -------------------------------
-BEFORE=$(cd "$MODS" && ls -1 patchee-*.jar 2>/dev/null || true)
-log "live jars before: ${BEFORE:-none}"
+BEFORE=$(cd "$MODS" && ls -1t patchee-*.jar 2>/dev/null || true)
+PREV=$(printf '%s\n' "$BEFORE" | head -1)
+BEFORE_LIST=$(printf '%s' "$BEFORE" | tr '\n' ' ')
+log "live jars before: ${BEFORE_LIST:-none}"
+log "previous jar: ${PREV:-none}"
 PLAYERS=$(player_count)
 log "players online: $PLAYERS"
 
@@ -150,7 +197,7 @@ while IFS= read -r old; do
   log "archived $old -> $old.bak-$STAMP"
 done <<< "$BEFORE"
 
-LIVE_COUNT=$(cd "$MODS" && ls -1 patchee-*.jar 2>/dev/null | wc -l)
+LIVE_COUNT=$(cd "$MODS" && ls -1 patchee-*.jar 2>/dev/null | wc -l || true)
 log "live jars after: $LIVE_COUNT"
 if [ "$LIVE_COUNT" != "1" ]; then
   echo "ERROR: expected exactly one live patchee jar, found $LIVE_COUNT"
@@ -163,23 +210,15 @@ if [ "$PLAYERS" != "0" ]; then
   log "the new jar is in place and loads on the next restart"
   exit 10
 fi
+# The count above is a few seconds old. Read it again immediately before the restart.
+PLAYERS=$(player_count)
+if [ "$PLAYERS" != "0" ]; then
+  log "not restarting: player count became '$PLAYERS'"
+  exit 10
+fi
 
 SELFTEST="yes"
 CHANGED_FLAG=0
-if [ -f "$CFG" ]; then
-  if grep -qE '^[[:space:]]*B:runSelfTest=false' "$CFG"; then
-    cp -p "$CFG" "$CFG.ci-bak"
-    sed -i -E 's/^([[:space:]]*)B:runSelfTest=false/\1B:runSelfTest=true/' "$CFG"
-    chown --reference="$CFG.ci-bak" "$CFG"
-    CHANGED_FLAG=1
-    log "self-test turned on for this boot; the old config is kept at patchee.cfg.ci-bak"
-  fi
-  grep -qE '^[[:space:]]*B:runSelfTest=true' "$CFG" || SELFTEST="no"
-else
-  SELFTEST="no"
-  log "no config/patchee.cfg; the self-test cannot run, so only the load is checked"
-fi
-
 restore_flag() {
   if [ "$CHANGED_FLAG" = "1" ] && [ -f "$CFG.ci-bak" ]; then
     mv -f "$CFG.ci-bak" "$CFG"
@@ -188,8 +227,24 @@ restore_flag() {
 }
 trap restore_flag EXIT
 
+if [ -f "$CFG" ]; then
+  if grep -qE '^[[:space:]]*B:runSelfTest=false' "$CFG"; then
+    cp -p "$CFG" "$CFG.ci-bak"
+    CHANGED_FLAG=1
+    sed -i -E 's/^([[:space:]]*)B:runSelfTest=false/\1B:runSelfTest=true/' "$CFG"
+    chown --reference="$CFG.ci-bak" "$CFG"
+    log "self-test turned on for this boot; the old config is kept at patchee.cfg.ci-bak"
+  fi
+  grep -qE '^[[:space:]]*B:runSelfTest=true' "$CFG" || SELFTEST="no"
+else
+  SELFTEST="no"
+  log "no config/patchee.cfg; the self-test cannot run, so only the load is checked"
+fi
+
+SIZE_BEFORE=$(log_size)
+STARTED=$(date +%s)
 restart_instance
-if probe "$JAR_NAME" "$SELFTEST"; then
+if probe "$JAR_NAME" "$SELFTEST" "$SIZE_BEFORE" "$STARTED"; then
   log "deploy green: $JAR_NAME is live on $INSTANCE"
   exit 0
 fi
@@ -197,23 +252,28 @@ fi
 # --- 4. roll back ----------------------------------------------------------------
 echo "ROLLBACK: $JAR_NAME failed its probe; restoring the previous jar"
 mv "$MODS/$JAR_NAME" "$MODS/$JAR_NAME.failed-$STAMP"
-for backup in "$MODS"/patchee-*.jar.bak-"$STAMP"; do
-  [ -e "$backup" ] || continue
-  restored=$(basename "$backup")
-  mv "$backup" "$MODS/${restored%.bak-$STAMP}"
-  log "restored ${restored%.bak-$STAMP}"
-done
+RESTORED=""
+if [ -n "${PREV:-}" ] && [ -e "$MODS/$PREV.bak-$STAMP" ]; then
+  mv "$MODS/$PREV.bak-$STAMP" "$MODS/$PREV"
+  RESTORED="$PREV"
+  log "restored $PREV"
+else
+  log "no previous jar to restore; the instance goes back to no patchee"
+fi
 
-RESTORED=$(cd "$MODS" && ls -1 patchee-*.jar 2>/dev/null | head -1 || true)
-if [ -z "${RESTORED:-}" ]; then
-  echo "ERROR: rollback left no live jar in $MODS"
+LIVE_COUNT=$(cd "$MODS" && ls -1 patchee-*.jar 2>/dev/null | wc -l || true)
+log "live jars after rollback: $LIVE_COUNT"
+if [ "$LIVE_COUNT" -gt 1 ]; then
+  echo "ERROR: rollback left $LIVE_COUNT live jars in $MODS"
   exit 1
 fi
 
+SIZE_BEFORE=$(log_size)
+STARTED=$(date +%s)
 restart_instance
-if probe "$RESTORED" "no"; then
-  log "rollback green: $RESTORED is live again"
+if probe "$RESTORED" "no" "$SIZE_BEFORE" "$STARTED"; then
+  log "rollback green: ${RESTORED:-no patchee jar} is live again"
 else
-  echo "ERROR: rollback started but $RESTORED did not load"
+  echo "ERROR: rollback started but ${RESTORED:-the server} did not load"
 fi
 exit 1

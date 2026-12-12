@@ -144,6 +144,10 @@ jobs:
         id: deploy
         shell: bash
         run: |
+          # The runner's bash runs with -e, and the deploy script uses exit code 10 for
+          # "dropped, restart skipped". -e would abort before the code below reads it, so
+          # errexit is turned off here and the code is checked by hand.
+          set +e
           set -uo pipefail
           scp -q "dist/${{ steps.jar.outputs.jar }}" spt-deploy:/tmp/patchee-deploy.jar \
             || { echo "::error::could not upload the jar"; exit 1; }
@@ -189,6 +193,12 @@ jobs:
             deferred) msg="patchee $JAR dropped on $INSTANCE; restart skipped, player count not zero or unknown" ;;
             *)        msg="patchee $JAR deploy to $INSTANCE FAILED; see the run log" ;;
           esac
+          # When the SSH setup itself failed there is nothing to notify through; say so once
+          # instead of failing a second time.
+          if [ ! -f ~/.ssh/spt_deploy ]; then
+            echo "no deploy key on this runner; nothing to notify: $msg"
+            exit 0
+          fi
           ssh spt-deploy bash -s -- "$msg" <<'REMOTE'
           set -u
           msg="$1"
