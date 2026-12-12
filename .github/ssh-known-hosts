@@ -1,0 +1,7 @@
+# Host keys for the game box that runs the AMP instances (46.4.120.77), SSH port 2222.
+# Pinned by hand from the maintainer's known_hosts on 2026-12-12. Port 22 is closed.
+# The workflows copy this file to ~/.ssh/known_hosts and use StrictHostKeyChecking yes.
+# A different host needs its own keys added here before SPT_HOST or GTNH_HOST changes.
+[46.4.120.77]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICL7qL5bQ8r7cDD/sF3v8SSpmGiUEHGZ7RPkjlu0bU4k
+[46.4.120.77]:2222 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDSpVGhYBOSRwwBCr78jhlGEtnMKIoseAjZk6aPMbHToXP0hEemhBtHEp3riqRSZR9oR8i5EBASS5W+CnYohwHhBWTI6eOVsXonEvSeifmsLtsjKY1fG5Je4J9ABU+FbGRlDiB+q1eCS/btXyQQYM2vK93DBELQx6Ho2XAUoxE9Dlyf6+4AeVX71oMoL/SVOGTzk2CywpFBfxRR9YUQl+GTDx3Rqt55JGUR+57j0YPJI/JMRyknKQnETSIZmpd3I5FgyoVP1zA3kkKkwEC/Fyc/QEK7XnG9ZqP8NF90mCvD2KzhVmN6kxkRNoipAyyB0KoWK3culdfCRllvToLY2NsfQdxIjZUrhm0IQsYIGVqdgUtX8D03IDm74wX+twfj7gtmZDvQ93h3YOif71EkaLFJEhZQoJL6fJeX8Ilwy7JF7VD1qrvtz7azQc2JM9KgrpLAJLkAZaLO2fBMNAcJuELelXp4n/fqFL7Da3t+jf2Uh9pru2iu5UB4yArGGUiLy8s=
+[46.4.120.77]:2222 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBK+6UjWUdhukFMrRrUjlE5aRrEX9lzz8LO/i/rSniuRXF4b+3DYXAdoXQzemoE+EHAc8yKmIP3AKZT6nbRm3eds=

@@ -3,14 +3,17 @@
 For a maintainer who needs to know what runs on a push, a PR, a tag or a schedule, and which log lines a failure
 means. The release process is [RELEASING.md](RELEASING.md); the tests are [../dev/TESTING.md](../dev/TESTING.md).
 
-## The four workflows
+## The five workflows
 
 | File | Trigger | Purpose |
 |---|---|---|
-| `ci.yml` | Push to `main`, PR to `main` | Build, smoke test, release-engine tests. |
-| `release.yml` | Manual dispatch, tag `v*` | Prepare notes, build the tag, open a draft release. |
+| `ci.yml` | PR to `main`, push to `main`, manual dispatch | Build, smoke test, release-engine tests, jar attestation. |
+| `deploy-spt.yml` | Push to `main`, manual dispatch | Build, drop the jar on the SPT test instance, restart it only when empty, smoke it, roll back on failure. |
+| `release.yml` | Manual dispatch, tag `v*` | Prepare notes, build the tag, attest the jar, open a draft release, then drop the jar on GTNH behind the `production-drop` environment. |
 | `security.yml` | Push/PR to `main`, weekly cron (`0 6 * * 1`) | Submit the Gradle dependency graph for Dependabot alerts. |
 | `dependabot-automerge.yml` | PR event | Enable squash auto-merge for a genuine Dependabot PR. |
+
+The contributor-facing view of the same flow is [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## `ci.yml`
 
@@ -19,6 +22,8 @@ means. The release process is [RELEASING.md](RELEASING.md); the tests are [../de
 | `Build & Format` | Validates the wrapper, sets up JDK 17 and JDK 25, runs `./gradlew build --no-daemon`, uploads `build/libs/*.jar` excluding `-dev` and `-sources`. |
 | `Server smoke test (self-test must pass)` | Builds a throwaway server in `run/server`, writes `config/patchee.cfg` with `runSelfTest=true`, boots `./gradlew runServer` under a 900-second timeout, waits for `[SelfTest] result:`, then greps the expected lines and `0 failed`. |
 | `Release Engine Tests` | `python3 -m unittest -v test_release` in `.github/scripts`. |
+| `Attest release jar` | `actions/attest` over `build/libs/*.jar`, signed through the job's own `id-token`. Skipped on a pull request opened from a fork, which has a read-only token. |
+
 
 The smoke job asserts these lines:
 
@@ -55,9 +60,40 @@ A failure in the smoke job is usually one of:
 
 ## `release.yml`
 
-Three jobs: `prepare`, `build-release`, `publish`. The full behaviour, inputs and draft rule are in
-[RELEASING.md](RELEASING.md). The one thing to remember here: `publish` uses `--draft`, so a green run does not
-publish anything.
+Four jobs: `prepare`, `build-release`, `publish`, `deploy-prod-drop`. The full behaviour, inputs and draft rule are
+in [RELEASING.md](RELEASING.md). The one thing to remember here: `publish` uses `--draft`, so a green run does not
+publish anything. After the draft release is created, `publish` also attests the released jar with
+`actions/attest`.
+
+`deploy-prod-drop` copies the tagged jar into GTNH's `mods/` folder and renames the older live jar to
+`.bak-<UTC stamp>`, then compares the sha256 of the file on the box with the release asset. It does not restart
+GTNH and it does not touch a player; the owner's AMP schedule owns the restart, and the new jar loads at the next
+boot. The job runs under the `production-drop` environment: add required reviewers for that environment in
+Settings -> Environments and the job waits for one of them before it copies anything. On a public repository
+environments are free. Until reviewers are added, the job runs unattended.
+
+It needs the deploy key `SPT_SSH_KEY`, or `GTNH_SSH_KEY` if that is set instead, and the variables `GTNH_INSTANCE`,
+`GTNH_HOST` and `GTNH_PORT` override their defaults (`GTNH`, `46.4.120.77`, `2222`).
+
+## `deploy-spt.yml`
+
+Runs on every push to `main`, that is every merged pull request, and by hand from the Actions tab. It builds the
+jar, copies it into the test instance's `Minecraft/mods/`, renames every older live jar to `.bak-<UTC stamp>`,
+and then:
+
+1. counts the players. The helper `/home/amp/findplayer.sh` is used when it exists; otherwise the join/leave
+   balance of this boot's `fml-server-latest.log`. A stopped instance counts as zero.
+2. with zero players it turns `B:runSelfTest=true` on for one boot, restarts the instance with
+   `ampinstmgr -r`, and waits up to 300 seconds for `[SelfTest] result: ... 0 failed` below the
+   `Examining <jar> to load` line. The config flag is put back afterwards.
+3. on a failed probe it renames the new jar to `.failed-<UTC stamp>`, puts the previous jar back, restarts and
+   waits for that jar to load.
+4. with one or more players, or a count it cannot prove, it leaves the jar in place and exits green with a note:
+   the restart is the owner's decision.
+
+The script that does the work on the box is `.github/scripts/spt-deploy.sh`; the log of every run is uploaded as
+the `spt-deploy-log` artifact. The instance is the variable `SPT_INSTANCE`, default `PatcheeTest01`, which is the
+Forge test instance. The AMP instance named `SPT` is a Tarkov server and has no Minecraft folder.
 
 ## `security.yml`
 

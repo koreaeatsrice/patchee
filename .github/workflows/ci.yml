@@ -1,10 +1,17 @@
 name: CI
 
+# What this workflow runs, in plain English:
+#   - a pull request into main: build, self-test smoke, release-engine tests, and a
+#     signed attestation for the jar the PR produced.
+#   - a push to main, which is what a merged PR becomes: the same four jobs.
+#   - a manual run from the Actions tab (workflow_dispatch), on any branch picked there.
+# Nothing here touches a game server. Deployment is deploy-spt.yml and release.yml.
 on:
-  push:
-    branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -156,3 +163,33 @@ jobs:
       - name: Run release-engine unit tests
         working-directory: .github/scripts
         run: python3 -m unittest -v test_release
+
+  # A signed statement that this jar was built from this repository at this commit, by
+  # this workflow. Anyone can check it later with `gh attestation verify <jar> -R
+  # koreaeatsrice/patchee`. actions/attest replaces actions/attest-build-provenance,
+  # which GitHub superseded. Artifact attestations are free on public repositories.
+  attest:
+    name: Attest release jar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: build
+    # A pull request opened from a fork gets a read-only token, so it cannot store an
+    # attestation. Skip it there instead of failing the run; same-repo PRs, pushes and
+    # manual runs are attested.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # id-token is scoped to this job only: it is what lets Sigstore sign the statement.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download the jar this run built
+        uses: actions/download-artifact@v8
+        with:
+          name: patchee-jar
+          path: dist
+
+      - name: Attest the jar (SLSA build provenance)
+        uses: actions/attest@v3
+        with:
+          subject-path: dist/*.jar

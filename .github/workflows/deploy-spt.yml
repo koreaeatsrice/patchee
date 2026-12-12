@@ -1,0 +1,211 @@
+name: Deploy SPT (staging)
+
+# What this workflow runs, in plain English:
+#   - every push to main, which is every merged pull request: build the jar, copy it
+#     into the Patchee test server's mods folder, and - only when nobody is playing -
+#     restart that one server, wait for the mod's own self-test line, and put the old
+#     jar back if the new one fails.
+#   - a manual run from the Actions tab (workflow_dispatch).
+#
+# It never touches GTNH. The GTNH drop is release.yml, behind the production-drop
+# approval gate.
+#
+# The target is the repository variable SPT_INSTANCE, default PatcheeTest01. That is the
+# Forge/Minecraft test instance on the game box. The AMP instance whose name is literally
+# "SPT" is a Tarkov server with no Minecraft folder, so it is not the target.
+#
+# Restart policy: the owner's rule is no restart while someone is playing. The count
+# comes from /home/amp/findplayer.sh when that helper exists, and otherwise from the
+# join/leave balance in the instance's own fml-server-latest.log. A count that cannot be
+# read is treated as "someone may be playing": the jar is dropped, the restart is skipped,
+# and the run stays green with a note.
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-spt
+  cancel-in-progress: false
+
+env:
+  INSTANCE: ${{ vars.SPT_INSTANCE || 'PatcheeTest01' }}
+  SPT_HOST: ${{ vars.SPT_HOST || '46.4.120.77' }}
+  SPT_PORT: ${{ vars.SPT_PORT || '2222' }}
+
+jobs:
+  build:
+    name: Build jar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17 (Zulu, build toolchain)
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: "17"
+
+      - name: Export the JDK 17 path for Gradle toolchains
+        shell: bash
+        run: echo "JAVA_HOME_17_X64=$JAVA_HOME" >> "$GITHUB_ENV"
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Build
+        run: ./gradlew build --no-daemon
+
+      - name: Upload release jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: patchee-jar
+          path: |
+            build/libs/*.jar
+            !build/libs/*-dev.jar
+            !build/libs/*-sources.jar
+          if-no-files-found: error
+
+  deploy:
+    name: Drop on SPT and smoke it
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download the jar this run built
+        uses: actions/download-artifact@v8
+        with:
+          name: patchee-jar
+          path: dist
+
+      - name: Name the jar and its digest
+        id: jar
+        run: |
+          set -euo pipefail
+          JAR=$(basename "$(ls -1 dist/*.jar)")
+          echo "jar=$JAR" >> "$GITHUB_OUTPUT"
+          echo "sha=$(sha256sum "dist/$JAR" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          ls -l dist
+
+      - name: Set up the deploy key and the pinned host keys
+        env:
+          SPT_SSH_KEY: ${{ secrets.SPT_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SPT_SSH_KEY" > ~/.ssh/spt_deploy
+          chmod 600 ~/.ssh/spt_deploy
+          # The box's host keys are pinned in the repository, in .github/ssh-known-hosts,
+          # so a wrong host cannot be trusted by accident. SSH is on port 2222; port 22
+          # is closed on this box. A different SPT_HOST needs its keys added there.
+          cp .github/ssh-known-hosts ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host spt-deploy
+            HostName $SPT_HOST
+            Port $SPT_PORT
+            User root
+            IdentityFile ~/.ssh/spt_deploy
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+            BatchMode yes
+          EOF
+          chmod 600 ~/.ssh/config
+
+      - name: Preflight (read only)
+        run: |
+          set -euo pipefail
+          ssh spt-deploy bash -s -- "$INSTANCE" <<'REMOTE'
+          set -euo pipefail
+          inst="$1"
+          mods="/home/amp/.ampdata/instances/$inst/Minecraft/mods"
+          test -d "$mods" || { echo "::error::$mods is missing"; exit 1; }
+          echo "mods folder: $mods"
+          ls -l "$mods"/patchee-* 2>/dev/null || echo "no patchee file yet"
+          echo "instance state:"
+          su -l amp -s /bin/bash -c "ampinstmgr status '$inst'" 2>/dev/null | grep -F "$inst" || true
+          REMOTE
+
+      - name: Drop, restart when idle, smoke, roll back on failure
+        id: deploy
+        shell: bash
+        run: |
+          set -uo pipefail
+          scp -q "dist/${{ steps.jar.outputs.jar }}" spt-deploy:/tmp/patchee-deploy.jar \
+            || { echo "::error::could not upload the jar"; exit 1; }
+          scp -q .github/scripts/spt-deploy.sh spt-deploy:/tmp/patchee-spt-deploy.sh \
+            || { echo "::error::could not upload the deploy script"; exit 1; }
+          ssh spt-deploy "bash /tmp/patchee-spt-deploy.sh --instance '$INSTANCE' --jar /tmp/patchee-deploy.jar --jar-name '${{ steps.jar.outputs.jar }}' --sha '${{ steps.jar.outputs.sha }}'" 2>&1 | tee deploy.log
+          rc=${PIPESTATUS[0]}
+          echo "exit code: $rc"
+          case "$rc" in
+            0)
+              echo "outcome=deployed" >> "$GITHUB_OUTPUT"
+              ;;
+            10)
+              echo "outcome=deferred" >> "$GITHUB_OUTPUT"
+              echo "::notice::the jar is in place; the restart was skipped, see the log"
+              ;;
+            *)
+              echo "outcome=failed" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+          if [ "$rc" = 0 ] || [ "$rc" = 10 ]; then
+            exit 0
+          fi
+          exit "$rc"
+
+      - name: Upload the deploy log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: spt-deploy-log
+          path: deploy.log
+          if-no-files-found: warn
+
+      - name: Notify (no-op when the helper is absent)
+        if: always()
+        env:
+          OUTCOME: ${{ steps.deploy.outputs.outcome }}
+          JAR: ${{ steps.jar.outputs.jar }}
+        run: |
+          set -u
+          case "${OUTCOME:-unknown}" in
+            deployed) msg="patchee $JAR deployed to $INSTANCE; self-test green" ;;
+            deferred) msg="patchee $JAR dropped on $INSTANCE; restart skipped, player count not zero or unknown" ;;
+            *)        msg="patchee $JAR deploy to $INSTANCE FAILED; see the run log" ;;
+          esac
+          ssh spt-deploy bash -s -- "$msg" <<'REMOTE'
+          set -u
+          msg="$1"
+          if [ -x /usr/local/sbin/jsf-ci-notify.sh ]; then
+            /usr/local/sbin/jsf-ci-notify.sh "$msg" || echo "notify helper returned non-zero"
+          else
+            echo "jsf-ci-notify.sh is not installed on this box yet; message not sent: $msg"
+          fi
+          REMOTE
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### patchee staging deploy"
+            echo ""
+            echo "- instance: \`$INSTANCE\` on \`$SPT_HOST\`"
+            echo "- jar: \`${{ steps.jar.outputs.jar }}\`"
+            echo "- outcome: \`${{ steps.deploy.outputs.outcome }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
