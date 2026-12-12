@@ -149,11 +149,13 @@ jobs:
           # errexit is turned off here and the code is checked by hand.
           set +e
           set -uo pipefail
-          scp -q "dist/${{ steps.jar.outputs.jar }}" spt-deploy:/tmp/patchee-deploy.jar \
+          TMP=$(ssh spt-deploy mktemp -d) || { echo "::error::could not create a staging directory on the box"; exit 1; }
+          echo "tmp=$TMP" >> "$GITHUB_OUTPUT"
+          scp -q "dist/${{ steps.jar.outputs.jar }}" "spt-deploy:$TMP/patchee.jar" \
             || { echo "::error::could not upload the jar"; exit 1; }
-          scp -q .github/scripts/spt-deploy.sh spt-deploy:/tmp/patchee-spt-deploy.sh \
+          scp -q .github/scripts/spt-deploy.sh "spt-deploy:$TMP/spt-deploy.sh" \
             || { echo "::error::could not upload the deploy script"; exit 1; }
-          ssh spt-deploy "bash /tmp/patchee-spt-deploy.sh --instance '$INSTANCE' --jar /tmp/patchee-deploy.jar --jar-name '${{ steps.jar.outputs.jar }}' --sha '${{ steps.jar.outputs.sha }}'" 2>&1 | tee deploy.log
+          ssh spt-deploy "bash $TMP/spt-deploy.sh --instance '$INSTANCE' --jar $TMP/patchee.jar --jar-name '${{ steps.jar.outputs.jar }}' --sha '${{ steps.jar.outputs.sha }}'" 2>&1 | tee deploy.log
           rc=${PIPESTATUS[0]}
           echo "exit code: $rc"
           case "$rc" in
@@ -172,6 +174,14 @@ jobs:
             exit 0
           fi
           exit "$rc"
+
+      - name: Remove the staging directory from the box
+        if: always()
+        run: |
+          TMP="${{ steps.deploy.outputs.tmp }}"
+          if [ -n "$TMP" ] && [ -f ~/.ssh/spt_deploy ]; then
+            ssh spt-deploy "rm -rf '$TMP'" || true
+          fi
 
       - name: Upload the deploy log
         if: always()

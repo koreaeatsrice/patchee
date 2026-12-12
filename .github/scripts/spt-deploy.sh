@@ -5,13 +5,18 @@
 #   1. reads the live patchee jar names and counts the players
 #   2. drops the new jar, then renames every older live jar to .bak-<UTC stamp>
 #   3. when nobody is playing: turns the mod's self-test on, restarts that one AMP
-#      instance, and waits up to five minutes for "[SelfTest] result: ... 0 failed"
+#      instance, and waits up to PROBE_TIMEOUT seconds for "[SelfTest] result: ... 0 failed"
 #   4. when the self-test fails: puts the previous jar back, restarts, and waits for the
 #      previous jar to load again
 #
 # Exit codes: 0  dropped, restarted, self-test green
 #             10 dropped, restart skipped (players online, or the count could not be read)
 #             1  failed, rolled back; or the rollback itself failed
+#
+# Which log is which on a 1.7.10 server: logs/fml-server-latest.log is recreated each boot
+# and carries the mod loader lines ("Examining <jar> to load"); logs/latest.log carries the
+# player lines ("logged in with entity id", "lost connection: ") and "Done (". Neither one
+# has the other's lines, so each check reads the file that actually holds its line.
 #
 # This script only ever touches the instance it is told about. It never touches GTNH.
 
@@ -21,7 +26,7 @@ INSTANCE=""
 JAR_SRC=""
 JAR_NAME=""
 WANT_SHA=""
-PROBE_TIMEOUT=300
+PROBE_TIMEOUT="${SPT_PROBE_TIMEOUT:-300}"
 
 usage() {
   echo "usage: $0 --instance NAME --jar PATH --jar-name NAME --sha HEX" >&2
@@ -44,6 +49,7 @@ done
 BASE="/home/amp/.ampdata/instances/$INSTANCE/Minecraft"
 MODS="$BASE/mods"
 LOG="$BASE/logs/fml-server-latest.log"
+VLOG="$BASE/logs/latest.log"
 CFG="$BASE/config/patchee.cfg"
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 
@@ -75,12 +81,15 @@ instance_state() {
   echo "${row:-unknown}"
 }
 
-# The count of players on this instance. A stopped instance has none. The helper script is
-# the owner's convention; the fallback is the balance of this boot's log, which on 1.7.10
-# records a join as "logged in with entity id" and a leave as "lost connection: ".
-# "unknown" means the count cannot be proven, and the caller then does not restart.
+# The count of players on this instance, from logs/latest.log only:
+#   joins  - "logged in with entity id"
+#   leaves - "lost connection: "
+# counted after the last "Starting minecraft server" line, so a log that has rotated past
+# this boot cannot produce a number. A stopped instance has no players. The helper script
+# is the owner's convention and wins when it exists. Anything unprovable is "unknown", and
+# the caller then does not restart.
 player_count() {
-  local state helper count joined left balance
+  local state helper count start joined left balance
   state=$(instance_state)
   case "$state" in
     down) echo 0; return ;;
@@ -96,17 +105,28 @@ player_count() {
       fi
     fi
   done
-  if [ ! -r "$LOG" ] || ! grep -q "Done (" "$LOG" 2>/dev/null; then
+  if [ ! -r "$VLOG" ]; then
     echo unknown
     return
   fi
-  joined=$(grep -c 'logged in with entity id' "$LOG" 2>/dev/null || true)
-  left=$(grep -c 'lost connection: ' "$LOG" 2>/dev/null || true)
+  start=$(grep -n "Starting minecraft server" "$VLOG" 2>/dev/null | tail -1 | cut -d: -f1 || true)
+  if [ -z "${start:-}" ]; then
+    # The log rotated past the start of this boot, so the balance cannot be trusted.
+    echo unknown
+    return
+  fi
+  if ! tail -n +"$start" "$VLOG" | grep -q "Done ("; then
+    echo unknown
+    return
+  fi
+  joined=$(tail -n +"$start" "$VLOG" | grep -c 'logged in with entity id' || true)
+  left=$(tail -n +"$start" "$VLOG" | grep -c 'lost connection: ' || true)
   balance=$(( ${joined:-0} - ${left:-0} ))
   if [ "$balance" -lt 0 ]; then
-    # More disconnects than joins: a failed login or a kicked duplicate connection. The
-    # server is at worst empty, so 0 is the safe answer for the restart gate.
-    balance=0
+    # A failed login writes "lost connection" with no join. The balance then proves
+    # nothing, so the answer is unknown and the restart is skipped.
+    echo unknown
+    return
   fi
   echo "$balance"
 }
@@ -116,28 +136,31 @@ restart_instance() {
   su -l amp -s /bin/bash -c "ampinstmgr -r '$INSTANCE'"
 }
 
-# Waits for a NEW boot in the log, then for the named jar to load in it. A new boot is
-# proven by the file being smaller than before the restart and written after it, so a
-# stale line from the previous boot cannot pass the check. With a self-test it also waits
-# for a result line in that boot, and fails unless the result is "0 failed".
+# Moves the per-boot log aside so the next boot writes a file that we know is new. The
+# server recreates it at startup, so the file appearing again is the proof of a new boot -
+# no size or timestamp guessing.
+rotate_log() {
+  local label="${1:-boot}"
+  if [ -f "$LOG" ]; then
+    mv "$LOG" "$LOG.prev-$STAMP-$label"
+    log "moved the previous log to $(basename "$LOG").prev-$STAMP-$label"
+  fi
+}
+
+# Waits for the new boot, then for the named jar to load in it. With a self-test it also
+# waits for a result line, and fails unless the result is "0 failed". An empty jar means
+# "no patchee expected": the check is then only that the server came back.
 probe() {
-  local jar="$1" want_selftest="$2" before_size="$3" started="$4"
-  local waited=0 size mtime fresh result
+  local jar="$1" want_selftest="$2" waited=0 fresh=0 result
   log "waiting for a new boot and $jar to load (up to ${PROBE_TIMEOUT}s, self-test=$want_selftest)"
   while [ "$waited" -lt "$PROBE_TIMEOUT" ]; do
-    fresh=0
-    if [ -f "$LOG" ]; then
-      size=$(stat -c%s "$LOG" 2>/dev/null || echo 0)
-      mtime=$(stat -c%Y "$LOG" 2>/dev/null || echo 0)
-      if [ "$mtime" -ge "$started" ]; then
-        if [ "$before_size" -eq 0 ] || [ "$size" -lt "$before_size" ]; then
-          fresh=1
-        fi
-      fi
+    if [ "$fresh" = 0 ] && [ -f "$LOG" ]; then
+      fresh=1
+      log "new boot detected"
     fi
     if [ "$fresh" = 1 ]; then
       if [ -z "$jar" ]; then
-        if grep -q "Done (" "$LOG" 2>/dev/null; then
+        if grep -q "Forge Mod Loader" "$LOG" 2>/dev/null; then
           log "booted with no patchee jar"
           return 0
         fi
@@ -168,7 +191,11 @@ probe() {
   return 1
 }
 
-log_size() { if [ -f "$LOG" ]; then stat -c%s "$LOG" 2>/dev/null || echo 0; else echo 0; fi; }
+# --- 0. repair anything a killed earlier run left behind -------------------------
+if [ -f "$CFG.ci-bak" ]; then
+  log "a previous run left patchee.cfg.ci-bak; restoring it"
+  mv -f "$CFG.ci-bak" "$CFG"
+fi
 
 # --- 1. what is live now, and is it safe to bounce -------------------------------
 BEFORE=$(cd "$MODS" && ls -1t patchee-*.jar 2>/dev/null || true)
@@ -179,15 +206,25 @@ log "previous jar: ${PREV:-none}"
 PLAYERS=$(player_count)
 log "players online: $PLAYERS"
 
-# --- 2. drop first, then archive every older live jar ----------------------------
-install -o amp -g amp -m 644 "$JAR_SRC" "$MODS/$JAR_NAME"
-GOT_SHA=$(sha256sum "$MODS/$JAR_NAME" | cut -d' ' -f1)
-log "dropped $JAR_NAME sha256=$GOT_SHA"
+# --- 2. stage the new jar, prove its digest, then swap it in ---------------------
+STAGED="$MODS/.patchee-incoming-$STAMP.jar"
+install -o amp -g amp -m 644 "$JAR_SRC" "$STAGED"
+GOT_SHA=$(sha256sum "$STAGED" | cut -d' ' -f1)
+log "staged $JAR_NAME sha256=$GOT_SHA"
 if [ "$GOT_SHA" != "$WANT_SHA" ]; then
   echo "ERROR: sha256 mismatch after the copy, want $WANT_SHA"
-  rm -f "$MODS/$JAR_NAME"
+  rm -f "$STAGED"
   exit 1
 fi
+# A jar with the same name may already be live (a re-run of the same build). Keep it as a
+# backup so the rollback still has something to restore, then swap the new one in.
+if [ -e "$MODS/$JAR_NAME" ]; then
+  mv "$MODS/$JAR_NAME" "$MODS/$JAR_NAME.bak-$STAMP"
+  log "archived the live jar with the same name: $JAR_NAME -> $JAR_NAME.bak-$STAMP"
+fi
+mv "$STAGED" "$MODS/$JAR_NAME"
+chown amp:amp "$MODS/$JAR_NAME"
+chmod 644 "$MODS/$JAR_NAME"
 
 while IFS= read -r old; do
   [ -n "$old" ] || continue
@@ -241,16 +278,19 @@ else
   log "no config/patchee.cfg; the self-test cannot run, so only the load is checked"
 fi
 
-SIZE_BEFORE=$(log_size)
-STARTED=$(date +%s)
+rotate_log deploy
 restart_instance
-if probe "$JAR_NAME" "$SELFTEST" "$SIZE_BEFORE" "$STARTED"; then
+if probe "$JAR_NAME" "$SELFTEST"; then
   log "deploy green: $JAR_NAME is live on $INSTANCE"
   exit 0
 fi
 
 # --- 4. roll back ----------------------------------------------------------------
 echo "ROLLBACK: $JAR_NAME failed its probe; restoring the previous jar"
+if [ "$(player_count)" != "0" ]; then
+  log "someone joined while the failed jar was live; not restarting"
+  exit 1
+fi
 mv "$MODS/$JAR_NAME" "$MODS/$JAR_NAME.failed-$STAMP"
 RESTORED=""
 if [ -n "${PREV:-}" ] && [ -e "$MODS/$PREV.bak-$STAMP" ]; then
@@ -268,10 +308,9 @@ if [ "$LIVE_COUNT" -gt 1 ]; then
   exit 1
 fi
 
-SIZE_BEFORE=$(log_size)
-STARTED=$(date +%s)
+rotate_log rollback
 restart_instance
-if probe "$RESTORED" "no" "$SIZE_BEFORE" "$STARTED"; then
+if probe "$RESTORED" "no"; then
   log "rollback green: ${RESTORED:-no patchee jar} is live again"
 else
   echo "ERROR: rollback started but ${RESTORED:-the server} did not load"

@@ -227,42 +227,52 @@ jobs:
           chmod 600 ~/.ssh/config
 
       - name: Drop the jar and archive the older one
+        id: drop
         run: |
           set -euo pipefail
           JAR=$(basename "$(ls -1 drop/*.jar)")
           sha=$(sha256sum "drop/$JAR" | cut -d' ' -f1)
           echo "local  $sha  $JAR"
-          scp -q "drop/$JAR" gtnh-drop:/tmp/patchee-release.jar
-          ssh gtnh-drop bash -s -- "$GTNH_INSTANCE" "$JAR" "$sha" <<'REMOTE'
+          REMOTE_TMP=$(ssh gtnh-drop mktemp -d)
+          echo "tmp=$REMOTE_TMP" >> "$GITHUB_OUTPUT"
+          scp -q "drop/$JAR" "gtnh-drop:$REMOTE_TMP/patchee.jar"
+          ssh gtnh-drop bash -s -- "$GTNH_INSTANCE" "$JAR" "$sha" "$REMOTE_TMP/patchee.jar" <<'REMOTE'
           set -euo pipefail
-          inst="$1"; jar="$2"; want="$3"
+          inst="$1"; jar="$2"; want="$3"; src="$4"
           mods="/home/amp/.ampdata/instances/$inst/Minecraft/mods"
           test -d "$mods" || { echo "::error::$mods is missing"; exit 1; }
           ts=$(date -u +%Y%m%dT%H%M%SZ)
-          # DROP FIRST: the new jar lands whole, then every other live patchee jar is
-          # renamed. Renamed, not deleted, and the name no longer ends in .jar, so the
-          # loader stops scanning it.
-          install -o amp -g amp -m 644 /tmp/patchee-release.jar "$mods/$jar"
+          # The digest is checked BEFORE the older jar is renamed: a corrupt transfer must
+          # not be able to leave the server without a loadable jar.
+          install -o amp -g amp -m 644 "$src" "$mods/$jar"
+          got=$(sha256sum "$mods/$jar" | cut -d' ' -f1)
+          echo "remote $got  $jar"
+          if [ "$got" != "$want" ]; then
+            rm -f "$mods/$jar"
+            echo "::error::sha256 mismatch on the dropped file; nothing was archived"
+            exit 1
+          fi
           for f in "$mods"/patchee-*.jar; do
             [ -e "$f" ] || continue
             [ "$(basename "$f")" = "$jar" ] && continue
             mv "$f" "$f.bak-$ts"
           done
-          rm -f /tmp/patchee-release.jar
           live=$(ls -1 "$mods"/patchee-*.jar 2>/dev/null | wc -l || true)
           if [ "$live" != "1" ]; then
             echo "::error::expected exactly one live patchee jar, found $live"
             exit 1
           fi
-          got=$(sha256sum "$mods/$jar" | cut -d' ' -f1)
-          echo "remote $got  $jar"
-          if [ "$got" != "$want" ]; then
-            echo "::error::sha256 mismatch on the dropped file"
-            exit 1
-          fi
           echo "live jars now:"
           ls -l "$mods"/patchee-*.jar
           REMOTE
+
+      - name: Remove the staging file from the box
+        if: always()
+        run: |
+          TMP="${{ steps.drop.outputs.tmp }}"
+          if [ -n "$TMP" ]; then
+            ssh gtnh-drop "rm -rf '$TMP'" || true
+          fi
 
       - name: Notify (no-op when the helper is absent)
         if: always()

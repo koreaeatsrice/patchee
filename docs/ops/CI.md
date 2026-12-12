@@ -10,7 +10,7 @@ means. The release process is [RELEASING.md](RELEASING.md); the tests are [../de
 | `ci.yml` | PR to `main`, push to `main`, manual dispatch | Build, smoke test, release-engine tests, jar attestation. |
 | `deploy-spt.yml` | Push to `main`, manual dispatch | Build, drop the jar on the SPT test instance, restart it only when empty, smoke it, roll back on failure. |
 | `release.yml` | Manual dispatch, tag `v*` | Prepare notes, build the tag, attest the jar, open a draft release, then drop the jar on GTNH behind the `production-drop` environment. |
-| `security.yml` | Push/PR to `main`, weekly cron (`0 6 * * 1`) | Submit the Gradle dependency graph for Dependabot alerts. |
+| `security.yml` | Push to `main`, weekly cron (`0 6 * * 1`) | Submit the Gradle dependency graph for Dependabot alerts. |
 | `dependabot-automerge.yml` | PR event | Enable squash auto-merge for a genuine Dependabot PR. |
 
 The contributor-facing view of the same flow is [CONTRIBUTING.md](../../CONTRIBUTING.md).
@@ -81,14 +81,15 @@ Runs on every push to `main`, that is every merged pull request, and by hand fro
 jar, copies it into the test instance's `Minecraft/mods/`, renames every older live jar to `.bak-<UTC stamp>`,
 and then:
 
-1. counts the players. The helper `/home/amp/findplayer.sh` is used when it exists; otherwise the balance of
-   `logged in with entity id` against `lost connection: ` in this boot's `fml-server-latest.log`, which is how
-   1.7.10 records a join and a leave. A stopped instance counts as zero; a table or log it cannot read counts as
-   unknown. The count is read again immediately before the restart.
-2. with zero players it turns `B:runSelfTest=true` on for one boot, restarts the instance with
-   `ampinstmgr -r`, and waits up to 300 seconds for a new boot that loads the jar and prints
-   `[SelfTest] result: ... 0 failed`. A new boot means the log shrank and was written after the restart, so a
-   line from the previous boot cannot pass the check. The config flag is put back afterwards.
+1. counts the players. The helper `/home/amp/findplayer.sh` is used when it exists; otherwise it counts
+   `logged in with entity id` against `lost connection: ` in `logs/latest.log`, after the last
+   `Starting minecraft server` line, because that is the file and the boot where 1.7.10 writes them. The mod
+   loader lines it probes for live in `logs/fml-server-latest.log` instead. A stopped instance counts as zero;
+   a table or log it cannot read counts as unknown. The count is read again immediately before the restart.
+2. with zero players it turns `B:runSelfTest=true` on for the coming boot, moves the per-boot loader log aside,
+   restarts the instance with `ampinstmgr -r`, and waits up to 300 seconds for the recreated log to name the jar
+   and print `[SelfTest] result: ... 0 failed`. Because the log is recreated, a line from an earlier boot cannot
+   pass the check. The config flag is put back afterwards.
 3. on a failed probe it renames the new jar to `.failed-<UTC stamp>`, puts the previous jar back, restarts and
    waits for that jar to load.
 4. with one or more players, or a count it cannot prove, it leaves the jar in place and exits green with a note:
