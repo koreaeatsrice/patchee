@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.12.1] - 2026-12-12
+
+### Features
+- add config-gated flint block compressor recipe (#30) ([`8da3e7a`](https://github.com/koreaeatsrice/patchee/commit/8da3e7a42f2247e745750a99d23e450216aa5d72))
+
+### Contributors
+
+- @koreaeatsrice
+
+**Full changelog**: https://github.com/koreaeatsrice/patchee/compare/v1.12.0...v1.12.1
+
 ## [1.12.0] - 2026-12-11
 
 ### Features
