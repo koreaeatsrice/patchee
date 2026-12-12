@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -23,14 +25,20 @@ import org.junit.jupiter.api.Test;
 
 import com.jointspaceforce.patchee.core.reflect.Reflective;
 
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent;
+
 /**
  * The command shell around {@link PickRank}: registry metadata, the non-player
- * refusal, the write wiring and the fail-soft backend. The decision rules
- * themselves live in {@link PickRankTest}.
+ * refusal, the Novice rules a non-operator lives under, the login check that
+ * drops a stored Novice pick, the write wiring and the fail-soft backend. The
+ * decision rules themselves live in {@link PickRankTest}.
  */
 class PickRankCommandTest {
 
     private static final Logger LOG = LogManager.getLogger("PickRankTest");
+
+    private static final String NOVICE_FORMAT = "&8[&8Novice&8] {name}";
 
     @Test
     void theCommandIsAvailableToEveryPlayer() {
@@ -69,10 +77,105 @@ class PickRankCommandTest {
     }
 
     @Test
+    void aNonOperatorListOmitsTheNoviceRung() throws Exception {
+        List<String> out = new ArrayList<String>();
+        new PickRankCommand(new FakeBackend(), LOG).handle("Steve", false, new String[0], out::add);
+        assertTrue(
+            out.stream()
+                .noneMatch(line -> line.contains("Novice") && !line.contains("Novice is not a choice")));
+        assertTrue(
+            out.stream()
+                .anyMatch(line -> line.contains("member")));
+    }
+
+    @Test
+    void anOperatorListOffersTheNoviceRung() throws Exception {
+        List<String> out = new ArrayList<String>();
+        new PickRankCommand(new FakeBackend(), LOG).handle("Steve", true, new String[] { "list" }, out::add);
+        assertTrue(
+            out.stream()
+                .anyMatch(line -> line.contains("Novice")));
+        assertFalse(
+            out.stream()
+                .anyMatch(line -> line.contains("Novice is not a choice")));
+    }
+
+    @Test
+    void aNonOperatorCannotPickNoviceByArgument() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        List<String> out = new ArrayList<String>();
+        new PickRankCommand(backend, LOG).handle("Steve", false, new String[] { "player" }, out::add);
+        assertNull(backend.applied);
+        assertNull(backend.resetFor);
+        assertTrue(
+            out.get(0)
+                .contains("Novice"));
+    }
+
+    @Test
+    void anOperatorPicksNoviceByArgument() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        List<String> out = new ArrayList<String>();
+        new PickRankCommand(backend, LOG).handle("Steve", true, new String[] { "player" }, out::add);
+        assertEquals(NOVICE_FORMAT, backend.applied);
+        assertNull(backend.resetFor);
+    }
+
+    @Test
+    void aNonOperatorCompletesNoNoviceRung() {
+        List<String> completed = new PickRankCommand(new FakeBackend(), LOG)
+            .complete("Steve", false, new String[] { "" });
+        assertFalse(completed.contains(PickRank.NOVICE_ID));
+
+        List<String> operator = new PickRankCommand(new FakeBackend(), LOG)
+            .complete("Steve", true, new String[] { "" });
+        assertTrue(operator.contains(PickRank.NOVICE_ID));
+    }
+
+    @Test
+    void aStoredNovicePickIsDroppedForANonOperatorOnLogin() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        backend.current = NOVICE_FORMAT;
+        PickRankFeature.LoginGuard guard = new PickRankFeature.LoginGuard(backend, LOG);
+        assertTrue(guard.check("Steve", false));
+        assertEquals("Steve", backend.resetFor);
+        assertNull(backend.applied);
+    }
+
+    @Test
+    void aStoredNovicePickIsKeptForAnOperatorOnLogin() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        backend.current = NOVICE_FORMAT;
+        PickRankFeature.LoginGuard guard = new PickRankFeature.LoginGuard(backend, LOG);
+        assertFalse(guard.check("Steve", true));
+        assertNull(backend.resetFor);
+        assertNull(backend.applied);
+    }
+
+    @Test
+    void aLoginWithAHigherRankTagChangesNothing() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        backend.current = "&7{name}";
+        PickRankFeature.LoginGuard guard = new PickRankFeature.LoginGuard(backend, LOG);
+        assertFalse(guard.check("Steve", false));
+        assertNull(backend.resetFor);
+    }
+
+    @Test
+    void aLoginOnAnInactiveBackendChangesNothing() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        backend.current = NOVICE_FORMAT;
+        backend.up = false;
+        PickRankFeature.LoginGuard guard = new PickRankFeature.LoginGuard(backend, LOG);
+        assertFalse(guard.check("Steve", false));
+        assertNull(backend.resetFor);
+    }
+
+    @Test
     void pickingAnEarnedRankWritesItsFormat() throws Exception {
         FakeBackend backend = new FakeBackend();
         List<String> out = new ArrayList<String>();
-        new PickRankCommand(backend, LOG).handle("Steve", new String[] { "MEMbEr" }, out::add);
+        new PickRankCommand(backend, LOG).handle("Steve", false, new String[] { "MEMbEr" }, out::add);
         assertEquals("&7{name}", backend.applied);
         assertNull(backend.resetFor);
         assertEquals(1, out.size());
@@ -85,7 +188,7 @@ class PickRankCommandTest {
     void autoResetsAndWritesNoFormat() throws Exception {
         FakeBackend backend = new FakeBackend();
         List<String> out = new ArrayList<String>();
-        new PickRankCommand(backend, LOG).handle("Steve", new String[] { "auto" }, out::add);
+        new PickRankCommand(backend, LOG).handle("Steve", false, new String[] { "auto" }, out::add);
         assertNull(backend.applied);
         assertEquals("Steve", backend.resetFor);
         assertEquals(1, out.size());
@@ -95,7 +198,7 @@ class PickRankCommandTest {
     void aRefusedRankWritesNothing() throws Exception {
         FakeBackend backend = new FakeBackend();
         List<String> out = new ArrayList<String>();
-        new PickRankCommand(backend, LOG).handle("Steve", new String[] { "admin" }, out::add);
+        new PickRankCommand(backend, LOG).handle("Steve", false, new String[] { "admin" }, out::add);
         assertNull(backend.applied);
         assertNull(backend.resetFor);
         assertTrue(
@@ -107,7 +210,7 @@ class PickRankCommandTest {
     void listWritesNothing() throws Exception {
         FakeBackend backend = new FakeBackend();
         List<String> out = new ArrayList<String>();
-        new PickRankCommand(backend, LOG).handle("Steve", new String[0], out::add);
+        new PickRankCommand(backend, LOG).handle("Steve", false, new String[0], out::add);
         assertNull(backend.applied);
         assertNull(backend.resetFor);
         assertFalse(out.isEmpty());
@@ -117,22 +220,54 @@ class PickRankCommandTest {
     void aBrokenBackendGivesEmptyTabCompletion() {
         FakeBackend backend = new FakeBackend();
         backend.throwOnRead = true;
-        assertNull(new PickRankCommand(backend, LOG).complete("Steve", new String[] { "" }));
+        assertNull(new PickRankCommand(backend, LOG).complete("Steve", false, new String[] { "" }));
+    }
+
+    @Test
+    void aStoredNoviceTagReadsAsAutomaticInTheList() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        backend.current = NOVICE_FORMAT;
+        List<String> out = new ArrayList<String>();
+        new PickRankCommand(backend, LOG).handle("Steve", false, new String[] { "list" }, out::add);
+        assertTrue(
+            out.stream()
+                .anyMatch(line -> line.contains("Current:") && line.contains("automatic")));
+        assertFalse(
+            out.stream()
+                .anyMatch(line -> line.contains("custom")));
+    }
+
+    @Test
+    void theLoginGuardStaysInvokableByFml() throws Exception {
+        Class<?> guard = PickRankFeature.LoginGuard.class;
+        assertTrue(Modifier.isPublic(guard.getModifiers()), "FML builds its listener in another package");
+        Method login = guard.getMethod("onPlayerLogin", PlayerLoggedInEvent.class);
+        assertTrue(Modifier.isPublic(login.getModifiers()));
+        assertTrue(login.isAnnotationPresent(SubscribeEvent.class));
+    }
+
+    @Test
+    void theOperatorCheckRefusesAnAbsentPlayer() {
+        assertFalse(ServerOperator.isOperator(null));
+        assertFalse(ServerOperator.mayUseLevelTwo(null, PickRank.COMMAND));
     }
 
     /** A backend with fixed answers; the command never reaches ServerUtilities in these tests. */
     private static final class FakeBackend implements PickRankBackend {
 
-        private final List<PickRank.RankChoice> choices = Arrays
-            .asList(new PickRank.RankChoice("member", 100, "&7{name}"));
+        private final List<PickRank.RankChoice> choices = Arrays.asList(
+            new PickRank.RankChoice(PickRank.NOVICE_ID, 0, NOVICE_FORMAT),
+            new PickRank.RankChoice("member", 100, "&7{name}"));
 
         private String applied;
         private String resetFor;
+        private String current = "";
+        private boolean up = true;
         private boolean throwOnRead;
 
         @Override
         public boolean available() {
-            return true;
+            return up;
         }
 
         @Override
@@ -145,7 +280,12 @@ class PickRankCommandTest {
 
         @Override
         public String currentFormat(String playerName) {
-            return "";
+            return current;
+        }
+
+        @Override
+        public String noviceFormat(String playerName) {
+            return NOVICE_FORMAT;
         }
 
         @Override

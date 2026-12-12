@@ -147,6 +147,29 @@ public final class ServerUtilitiesRankBackend implements PickRankBackend {
         return local == null ? "" : local;
     }
 
+    /**
+     * The Novice rung's own chat format for this player, read from the same
+     * parents list the command offers, so the tag a stored pick is compared with
+     * is the exact tag picking that rank would have saved. A player without that
+     * rung answers {@code ""} and nothing is dropped. The rung is matched by id,
+     * so a rank that happens to share its tag text is not mistaken for it.
+     */
+    @Override
+    public String noviceFormat(String playerName) throws Exception {
+        Api a = api();
+        Set<?> parents = (Set<?>) a.actualParents.invoke(playerRank(playerName, a));
+        if (parents == null) {
+            return "";
+        }
+        for (Object parent : parents) {
+            if (PickRank.isNovice((String) a.getId.invoke(parent))) {
+                String format = (String) a.getLocalPermission.invoke(parent, FORMAT_NODE);
+                return format == null ? "" : format;
+            }
+        }
+        return "";
+    }
+
     @Override
     public void apply(String playerName, String format) throws Exception {
         Api a = api();
