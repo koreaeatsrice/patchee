@@ -3,6 +3,11 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Bug Fixes
+- **pickrank**: a player who is not an operator can no longer pick or keep the Novice tag; an operator can pick any rank /pickrank can set
+
 ## [1.12.1] - 2026-12-12
 
 ### Features

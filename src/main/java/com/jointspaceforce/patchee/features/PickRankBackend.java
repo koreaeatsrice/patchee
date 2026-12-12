@@ -22,6 +22,13 @@ public interface PickRankBackend {
     /** The player's own local chat format, or {@code ""} when they are on automatic. */
     String currentFormat(String playerName) throws Exception;
 
+    /**
+     * The Novice rung's own chat format — the default player rank's
+     * {@code serverutilities.chat.name_format} — or {@code ""} when that rank or
+     * format is missing. Used only to recognise a stored Novice pick.
+     */
+    String noviceFormat() throws Exception;
+
     /** Saves {@code format} as the player's own local chat format. */
     void apply(String playerName, String format) throws Exception;
 

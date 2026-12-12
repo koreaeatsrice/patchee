@@ -21,7 +21,9 @@ import org.apache.logging.log4j.Logger;
  * its own beyond talking to a {@link PickRankBackend} and
  * {@link PickRank}. The only ranks it will accept are the ones the caller's own
  * ServerUtilities {@code PlayerRank.getActualParents()} returns, so an ordinary
- * player can never select the admin or staff tag.
+ * player can never select the admin or staff tag. An operator's list is that
+ * same earned list opened up: the Novice rung is added back and any earned rank
+ * above the playtime ladder can be shown.
  */
 public final class PickRankCommand extends CommandBase {
 
@@ -78,7 +80,7 @@ public final class PickRankCommand extends CommandBase {
 
         String name = player.getCommandSenderName();
         try {
-            handle(name, args, message -> send(player, message));
+            handle(name, isOperator(player), args, message -> send(player, message));
         } catch (Exception | LinkageError failed) {
             log.error("[PickRank] could not read or save ServerUtilities ranks for {}", name, failed);
             send(
@@ -92,21 +94,24 @@ public final class PickRankCommand extends CommandBase {
      * The command's work without a Minecraft sender, so the list / pick / reset /
      * refusal wiring can be unit-tested with a fake backend. Throws only backend
      * failures; the caller turns those into one red line.
+     *
+     * @param operator true when the caller is a server operator, whose list keeps
+     *                 the Novice rung
      */
-    void handle(String name, String[] args, MessageSink out) throws Exception {
-        String current = backend.currentFormat(name);
-        List<PickRank.RankChoice> choices = PickRank.earned(backend.earnedRanks(name));
+    void handle(String name, boolean operator, String[] args, MessageSink out) throws Exception {
+        String current = PickRank.effectiveFormat(operator, backend.currentFormat(name), backend.noviceFormat());
+        List<PickRank.RankChoice> choices = PickRank.pickable(backend.earnedRanks(name), operator);
         String word = "";
         if (args != null && args.length > 0 && args[0] != null) {
             word = args[0].trim();
         }
         if (word.isEmpty() || "list".equalsIgnoreCase(word)) {
-            for (String line : PickRank.listLines(name, choices, current)) {
+            for (String line : PickRank.listLines(name, choices, current, operator)) {
                 out.send(line);
             }
             return;
         }
-        PickRank.Result result = PickRank.select(name, choices, word, current);
+        PickRank.Result result = PickRank.select(name, choices, word, current, operator);
         if (result.ok && result.newFormat != null) {
             if (result.newFormat.isEmpty()) {
                 backend.reset(name);
@@ -136,17 +141,27 @@ public final class PickRankCommand extends CommandBase {
         if (!(sender instanceof EntityPlayerMP)) {
             return null;
         }
-        return complete(((EntityPlayerMP) sender).getCommandSenderName(), args);
+        EntityPlayerMP player = (EntityPlayerMP) sender;
+        return complete(player.getCommandSenderName(), isOperator(player), args);
     }
 
     /** Tab completion with the failure path isolated, so a broken backend answers null instead of throwing. */
-    List<String> complete(String name, String[] args) {
+    List<String> complete(String name, boolean operator, String[] args) {
         try {
-            return PickRank.completions(PickRank.earned(backend.earnedRanks(name)), args);
+            return PickRank.completions(PickRank.pickable(backend.earnedRanks(name), operator), args);
         } catch (Exception | LinkageError unreadable) {
             log.debug("[PickRank] could not read ranks for tab completion", unreadable);
             return null;
         }
+    }
+
+    /**
+     * The server-operator answer for this command: the ops list plus vanilla's
+     * level-2 permission, the same pair {@code /resetendfight} gates on. It must
+     * never chat — {@code /help} and tab completion call it.
+     */
+    static boolean isOperator(EntityPlayerMP player) {
+        return ServerOperator.mayUseLevelTwo(player, PickRank.COMMAND);
     }
 
     private static void send(EntityPlayerMP player, String message) {

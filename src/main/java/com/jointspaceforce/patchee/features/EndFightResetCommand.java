@@ -5,7 +5,6 @@ import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.command.WrongUsageException;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatComponentText;
 
 import org.apache.logging.log4j.Logger;
@@ -84,11 +83,13 @@ public final class EndFightResetCommand extends CommandBase {
         }
     }
 
-    /** The vanilla "is this player opped" check; console and command blocks never reach it. */
+    /**
+     * The vanilla "is this player opped" check; console and command blocks never
+     * reach it. It is the shared answer /pickrank asks too, so both commands gate
+     * on the same ops list.
+     */
     static boolean isServerOp(EntityPlayerMP player) {
-        MinecraftServer server = MinecraftServer.getServer();
-        return server != null && server.getConfigurationManager()
-            .func_152596_g(player.getGameProfile());
+        return ServerOperator.isOperator(player);
     }
 
     private static void reply(ICommandSender sender, String text) {
