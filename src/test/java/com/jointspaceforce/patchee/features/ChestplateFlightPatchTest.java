@@ -91,6 +91,9 @@ class ChestplateFlightPatchTest {
      */
     private static final int HOLD_INSTRUCTIONS = 13;
 
+    /** Real instructions from the hold block's first {@code ILOAD} to its {@code DCONST_0}. */
+    private static final int HOLD_BEFORE_STORE = 11;
+
     /** The injected descent store: {@code LDC -0.2875f; FSTORE local}. */
     private static final int DESCENT_INSTRUCTIONS = 2;
 
@@ -229,7 +232,11 @@ class ChestplateFlightPatchTest {
         int store = holdStoreIndex(insns);
         assertTrue(store > 0, "no shift+space motionY store in the method");
         assertEquals(1, holdStores(method), "the shift+space store must appear exactly once");
-        assertEquals(Opcodes.ALOAD, insns.get(store - 1).getOpcode(), "the store must read the player local");
+        assertEquals(
+            Opcodes.ALOAD,
+            insns.get(store - 1)
+                .getOpcode(),
+            "the store must read the player local");
         FieldInsnNode motion = (FieldInsnNode) insns.get(store + 1);
         assertEquals(Opcodes.PUTFIELD, motion.getOpcode());
         assertEquals(PLAYER, motion.owner);
@@ -244,7 +251,10 @@ class ChestplateFlightPatchTest {
         assertEquals(Opcodes.INVOKEVIRTUAL, jump.getOpcode());
         assertEquals(KEYBOARD, jump.owner);
         assertEquals(ChestplateFlightPatch.JUMP_KEY, jump.name, "the second guard must read the jump key");
-        assertEquals(Opcodes.ALOAD, insns.get(store - 4).getOpcode());
+        assertEquals(
+            Opcodes.ALOAD,
+            insns.get(store - 4)
+                .getOpcode());
         FieldInsnNode jumpKeyboard = (FieldInsnNode) insns.get(store - 5);
         assertEquals(Opcodes.GETSTATIC, jumpKeyboard.getOpcode());
         assertEquals(IC2, jumpKeyboard.owner, "the guard must push the keyboard field the clamps use");
@@ -256,7 +266,10 @@ class ChestplateFlightPatchTest {
         assertEquals(Opcodes.INVOKEVIRTUAL, sneak.getOpcode());
         assertEquals(KEYBOARD, sneak.owner);
         assertEquals("isSneakKeyDown", sneak.name, "the first guard must read the sneak key");
-        assertEquals(Opcodes.ALOAD, insns.get(store - 8).getOpcode());
+        assertEquals(
+            Opcodes.ALOAD,
+            insns.get(store - 8)
+                .getOpcode());
         FieldInsnNode sneakKeyboard = (FieldInsnNode) insns.get(store - 9);
         assertEquals(Opcodes.GETSTATIC, sneakKeyboard.getOpcode());
         assertEquals(IC2, sneakKeyboard.owner);
@@ -280,8 +293,8 @@ class ChestplateFlightPatchTest {
         }
         assertTrue(restore > 0, "no oldMotionY restore store before the hold");
         boolean joinSeen = false;
-        for (AbstractInsnNode node = insns.get(restore).getNext(); node != null
-            && node != insns.get(store - 7); node = node.getNext()) {
+        for (AbstractInsnNode node = insns.get(restore)
+            .getNext(); node != null && node != insns.get(store - 7); node = node.getNext()) {
             if (node instanceof LabelNode) {
                 joinSeen = true;
             }
@@ -368,6 +381,25 @@ class ChestplateFlightPatchTest {
         // all three guards share that one join label
         assertSame(((JumpInsnNode) insns.get(store - 2)).label, gate.label, "the jump guard must skip with the gate");
         assertSame(((JumpInsnNode) insns.get(store - 6)).label, gate.label, "the sneak guard must skip with the gate");
+
+        // (b2) the method's own if (hover) test lands on the hold block start as well:
+        // the shipped class branches to 297, where the clamp chain joins, so the gate in
+        // (a) is the only thing keeping hover off out of the store
+        int hovers = 0;
+        for (AbstractInsnNode node : method.instructions.toArray()) {
+            if (node.getOpcode() != Opcodes.ILOAD
+                || ((VarInsnNode) node).var != ChestplateFlightPatch.HOVER_FLAG_LOCAL) {
+                continue;
+            }
+            AbstractInsnNode branch = nextReal(node.getNext());
+            if (branch == null || branch.getOpcode() != Opcodes.IFEQ) {
+                continue;
+            }
+            if (nextReal(((JumpInsnNode) branch).label.getNext()) == gateLoad) {
+                hovers++;
+            }
+        }
+        assertEquals(1, hovers, "the if (hover) test must land on the hold block start");
 
         // (c) a second pass over the gated bytes still reports done
         ChestplateFlightPatch.Result twice = ChestplateFlightPatch.apply(patched, false, false, true);
@@ -900,6 +932,33 @@ class ChestplateFlightPatchTest {
             "real bytes: the 0.6d jetpack ceiling moved");
         assertTrue(ChestplateFlightPatch.hasGuardHook(after));
         assertTrue(holdStoreIndex(realInsns(after)) > 0, "real bytes: no shift+space store");
+
+        // the shipped if (hover) test at offset 224 branches to 297, which is the very
+        // offset the clamp chain joins on and the hold block starts at. So the gate is
+        // load-bearing on the real class: hover off lands on the hold block start.
+        List<AbstractInsnNode> realInsns = realInsns(after);
+        int realStore = holdStoreIndex(realInsns);
+        AbstractInsnNode holdStart = realInsns.get(realStore - HOLD_BEFORE_STORE);
+        assertEquals(Opcodes.ILOAD, holdStart.getOpcode(), "real bytes: the hold must start with the hover load");
+        assertEquals(
+            ChestplateFlightPatch.HOVER_FLAG_LOCAL,
+            ((VarInsnNode) holdStart).var,
+            "real bytes: the hold must read the hover flag");
+        int realHovers = 0;
+        for (AbstractInsnNode node : after.instructions.toArray()) {
+            if (node.getOpcode() != Opcodes.ILOAD
+                || ((VarInsnNode) node).var != ChestplateFlightPatch.HOVER_FLAG_LOCAL) {
+                continue;
+            }
+            AbstractInsnNode branch = nextReal(node.getNext());
+            if (branch == null || branch.getOpcode() != Opcodes.IFEQ) {
+                continue;
+            }
+            if (nextReal(((JumpInsnNode) branch).label.getNext()) == holdStart) {
+                realHovers++;
+            }
+        }
+        assertEquals(1, realHovers, "real bytes: the if (hover) test must land on the hold block start");
         assertEquals(
             realCount(before) + GUARD_REAL_INSTRUCTIONS + HOLD_INSTRUCTIONS + DESCENT_INSTRUCTIONS,
             realCount(after),
@@ -1309,9 +1368,11 @@ class ChestplateFlightPatchTest {
         mv.visitFieldInsn(Opcodes.PUTFIELD, PLAYER, MOTION_Y, "D");
 
         // if (hover) { ... clamp ... }
-        Label end = new Label();
+        // The shipped class branches to 297, the offset its own clamp chain joins on:
+        // hover off lands on the block's last instruction, the energy cost, not past it.
+        Label afterClamp = new Label();
         mv.visitVarInsn(Opcodes.ILOAD, 2);
-        mv.visitJumpInsn(Opcodes.IFEQ, end);
+        mv.visitJumpInsn(Opcodes.IFEQ, afterClamp);
 
         mv.visitLdcInsn(Float.valueOf(hoverDefault));
         mv.visitVarInsn(Opcodes.FSTORE, 11);
@@ -1342,7 +1403,6 @@ class ChestplateFlightPatchTest {
         mv.visitLabel(afterJump);
 
         // if (motionY > v) { motionY = v; if (oldMotionY > motionY) motionY = oldMotionY; }
-        Label afterClamp = new Label();
         mv.visitVarInsn(Opcodes.ALOAD, 1);
         mv.visitFieldInsn(Opcodes.GETFIELD, PLAYER, MOTION_Y, "D");
         mv.visitVarInsn(Opcodes.FLOAD, 11);
@@ -1363,12 +1423,11 @@ class ChestplateFlightPatchTest {
         mv.visitFieldInsn(Opcodes.PUTFIELD, PLAYER, MOTION_Y, "D");
         mv.visitLabel(afterClamp);
 
-        // IC2 ends the hover block with the energy cost, and that ldc2_w is where the
-        // hold store goes: after both clamp paths have joined, before the cost.
+        // IC2's clamp chain joins at the energy cost, and its own if (hover) test lands
+        // there too: that ldc2_w is where the hold store goes.
         mv.visitLdcInsn(Double.valueOf(ChestplateFlightPatch.ENERGY_COST_CONSTANT));
         mv.visitVarInsn(Opcodes.DSTORE, 13);
 
-        mv.visitLabel(end);
         mv.visitInsn(Opcodes.ICONST_1);
         mv.visitInsn(Opcodes.IRETURN);
         mv.visitMaxs(0, 0);

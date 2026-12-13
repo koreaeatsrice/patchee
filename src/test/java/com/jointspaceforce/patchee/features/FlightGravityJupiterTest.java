@@ -55,6 +55,27 @@ class FlightGravityJupiterTest {
         assertEquals(0.005d, FlightGravity.effectivePullFor(0.075f), EPSILON, "the orbit's pull");
     }
 
+    /**
+     * The self test's pull line must PASS on a correct build. Its window was 1e-9,
+     * which the Moon's widened float misses: {@code 0.08 - (double) 0.062f} is
+     * {@code 0.018000001013278963}, just over that window. The check now uses 1e-6, and
+     * this asserts the exact predicate the boot line runs, with that float input.
+     */
+    @Test
+    void theSelfTestPullCheckPassesForTheMoonsFloat() {
+        assertEquals(
+            0.018000001013278963d,
+            FlightGravity.effectivePullFor(0.062f),
+            0.0d,
+            "the widened Moon pull, exactly");
+        assertTrue(
+            Math.abs(FlightGravity.effectivePullFor(0.062f) - 0.018d) > 1.0e-9,
+            "the old 1e-9 window would have missed this value");
+        assertTrue(
+            com.jointspaceforce.patchee.SelfTest.flightPullCheckPasses(),
+            "the self test must not log FAIL on a correct build");
+    }
+
     @Test
     void aNegativeDeclarationIsServedStockMinusItsGravity() {
         // A negative declaration takes the same zero-or-below branch at 213-231, with
@@ -74,7 +95,11 @@ class FlightGravityJupiterTest {
     void theHoldIsZeroOnEveryPlanet() {
         assertEquals(0.0f, ChestplateFlight.hoverVerticalTarget(true, true, true), "the IC2 hold value");
         assertEquals(0.0f, ChestplateFlight.HOLD_ALTITUDE_TARGET, "the IC2 patch writes this field");
-        assertEquals(0.0d, GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET, 0.0d, "the GraviSuite patch writes its own field");
+        assertEquals(
+            0.0d,
+            GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET,
+            0.0d,
+            "the GraviSuite patch writes its own field");
         // The hold does not depend on the pull, so it is the same on Jupiter as anywhere:
         // the pull is what the patch cancels, and it is still 0.08 there.
         assertEquals(FlightGravity.STOCK_GRAVITY, FlightGravity.effectivePullFor(0.0f), 0.0d);

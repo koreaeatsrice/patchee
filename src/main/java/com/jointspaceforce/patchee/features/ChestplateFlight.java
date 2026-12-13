@@ -152,9 +152,11 @@ public final class ChestplateFlight {
      * tick leaves it at {@code (written - pull) * 0.98} — {@code -0.0784} after a
      * hold tick. The next tick's thrust {@code min(motionY + power * 0.2, 0.6)} may
      * or may not raise that above the target, so the clamp does nothing when it
-     * does not and the leftover pull sinks the player by whatever is left. That is
-     * the intermittent sink on every planet, worst where the pull is the full
-     * {@value FlightGravity#STOCK_GRAVITY}. The patch therefore floors the motion
+     * does not and the leftover pull sinks the player by whatever is left. The pull
+     * is the full {@value FlightGravity#STOCK_GRAVITY} in every patched dimension —
+     * the rewrite below normalises it — so that defect was the same everywhere, and
+     * Jupiter, a GalaxySpace planet whose provider declares {@code 0.0f}, is simply
+     * where it was reported. The patch therefore floors the motion
      * outright — it stores {@code 0.0} into {@code motionY} after the clamp and the
      * {@code oldMotionY} restore — and this constant is that decision. It is not a
      * clamp value; nothing is written into IC2's local.

@@ -28,6 +28,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.FrameNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.LdcInsnNode;
@@ -50,9 +51,9 @@ import org.objectweb.asm.tree.VarInsnNode;
  * <li>the Advanced Nano is the lowest rung of the flight ladder, so there is
  * <b>no</b> vertical rewrite: the stock {@code 0.2d} climb and {@code -0.2d} sink
  * are left exactly where GraviSuite puts them;</li>
- * <li>the full apply writes the shift+space hold (one {@code 0.0d} clamp target
- * right after the stock sneak store) and the ground guard at the top, and nothing
- * else — two sites, no lift;</li>
+ * <li>the full apply writes the shift+space floor (one {@code motionY = 0.0d} store
+ * at the end of the hover block, gated on the hover flag and on both keys) and the
+ * ground guard at the top, and nothing else — two sites, no lift;</li>
  * <li>the stock {@code -0.2d} literal survives, because Gravitation-Suite-Neo
  * 1.3.16 matches it by value; a class where another mixin already turned that
  * store into an expression gets the hold skipped, guard only;</li>
@@ -73,8 +74,18 @@ class GraviSuiteFlightPatchTest {
     private static final String KEYBOARD = "gravisuite/keyboard/Keyboard";
     private static final String GRAVISUITE = "gravisuite/GraviSuite";
 
-    /** Seven inserted instructions, plus the label the sneak branch already had. */
-    private static final int HOLD_INSTRUCTIONS = 7;
+    /**
+     * The floor block's real instructions: ILOAD hover, IFEQ end, GETSTATIC, POP,
+     * ALOAD, INVOKESTATIC sneak, IFEQ end, GETSTATIC, POP, ALOAD, INVOKESTATIC jump,
+     * IFEQ end, ALOAD, DCONST_0, PUTFIELD. Fifteen, ending on the store.
+     */
+    private static final int HOLD_INSTRUCTIONS = 15;
+
+    /** Real instructions between the floor block's first ILOAD and its DCONST_0. */
+    private static final int HOLD_BEFORE_STORE = 13;
+
+    /** The hover flag's local in the shipped method: the {@code iload_1} at offset 328. */
+    private static final int HOVER_LOCAL = 1;
 
     /** The guard's eight list entries: seven opcodes plus the shared proceed label. */
     private static final int GUARD_INSTRUCTIONS = 8;
@@ -222,90 +233,191 @@ class GraviSuiteFlightPatchTest {
     }
 
     @Test
-    void theHoldBranchIsPlacedAfterTheSneakOnlyStore() {
+    void theFloorSitsAtTheEndOfTheHoverBlockGuardedByBothKeys() {
         MethodNode method = method(
             GraviSuiteFlightPatch
                 .apply(graviClass(GraviSuiteFlightPatch.ASCENT_CEILING_CONSTANT, 0.2d), false, false, true)
                 .bytes());
         List<AbstractInsnNode> insns = realInsns(method);
 
-        int sneakCall = -1;
-        for (int i = 0; i < insns.size(); i++) {
-            if (insns.get(i) instanceof MethodInsnNode
-                && GraviSuiteFlightPatch.SNEAK_KEY.equals(((MethodInsnNode) insns.get(i)).name)) {
-                sneakCall = i;
-            }
-        }
-        assertTrue(sneakCall > 0, "no sneak-key query in the method");
-        JumpInsnNode sneakBranch = (JumpInsnNode) insns.get(sneakCall + 1);
-        LabelNode join = sneakBranch.label;
-        assertEquals(Opcodes.IFEQ, sneakBranch.getOpcode());
-
-        // stock sneak clamp: ldc2_w -0.2d, dstore local
-        int storeIndex = sneakCall + 3;
-        assertTrue(insns.get(sneakCall + 2) instanceof LdcInsnNode, "no sneak-only clamp value");
-        assertEquals(
-            Opcodes.DSTORE,
-            insns.get(storeIndex)
-                .getOpcode());
-        VarInsnNode sneakStore = (VarInsnNode) insns.get(storeIndex);
-
-        // everything between that store and the sneak branch's join: our seven instructions
-        List<AbstractInsnNode> between = new ArrayList<AbstractInsnNode>();
-        for (AbstractInsnNode node = sneakStore.getNext(); node != null && node != join; node = node.getNext()) {
-            if (node.getOpcode() >= 0) {
-                between.add(node);
-            }
-        }
-        assertEquals(HOLD_INSTRUCTIONS, between.size(), "the hold branch must sit after the sneak-only store");
-
-        assertEquals(
-            Opcodes.GETSTATIC,
-            between.get(0)
-                .getOpcode(),
-            "the branch must push the keyboard the method uses");
-        assertEquals(GRAVISUITE, ((FieldInsnNode) between.get(0)).owner);
-        assertEquals("keyboard", ((FieldInsnNode) between.get(0)).name);
-        assertEquals("L" + KEYBOARD + ";", ((FieldInsnNode) between.get(0)).desc);
-        assertEquals(
-            Opcodes.POP,
-            between.get(1)
-                .getOpcode());
+        // 1. exactly one ALOAD player, DCONST_0, PUTFIELD motionY triple
+        int store = floorIndex(insns);
+        assertTrue(store > 0, "no shift+space motionY floor in the method");
+        assertEquals(1, holdStores(method), "the shift+space floor must appear exactly once");
         assertEquals(
             Opcodes.ALOAD,
-            between.get(2)
-                .getOpcode());
-        assertEquals(0, ((VarInsnNode) between.get(2)).var, "the branch must read the player local the method uses");
-        MethodInsnNode jump = (MethodInsnNode) between.get(3);
-        assertEquals(Opcodes.INVOKESTATIC, jump.getOpcode());
-        assertEquals(KEYBOARD, jump.owner);
-        assertEquals(GraviSuiteFlightPatch.JUMP_KEY, jump.name);
-        assertEquals(
-            Opcodes.IFEQ,
-            between.get(4)
-                .getOpcode());
-        assertSame(join, ((JumpInsnNode) between.get(4)).label, "the hold IFEQ must join where the sneak branch joins");
-        assertTrue(between.get(5) instanceof LdcInsnNode, "no hold target");
-        assertEquals(
-            GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET,
-            ((Double) ((LdcInsnNode) between.get(5)).cst).doubleValue());
-        assertEquals(
-            Opcodes.DSTORE,
-            between.get(6)
-                .getOpcode());
-        assertEquals(sneakStore.var, ((VarInsnNode) between.get(6)).var, "the hold branch must write the clamp local");
+            insns.get(store - 1)
+                .getOpcode(),
+            "the floor must read the player local");
+        assertEquals(0, ((VarInsnNode) insns.get(store - 1)).var, "the player is local 0 in a static method");
+        FieldInsnNode motion = (FieldInsnNode) insns.get(store + 1);
+        assertEquals(Opcodes.PUTFIELD, motion.getOpcode());
+        assertEquals(PLAYER, motion.owner);
+        assertEquals(MOTION_Y, motion.name);
+        assertEquals("D", motion.desc, "the floor must write the double motionY");
 
-        // no GOTO and no extra frame: one plain overwrite after the store
+        // 2. both key queries guard it, and they skip to the same label. Each guard
+        // pushes the keyboard the method already reads, exactly as the stock clamps do.
+        JumpInsnNode jumpGuard = (JumpInsnNode) insns.get(store - 2);
+        assertEquals(Opcodes.IFEQ, jumpGuard.getOpcode());
+        MethodInsnNode jump = (MethodInsnNode) insns.get(store - 3);
+        assertEquals(Opcodes.INVOKESTATIC, jump.getOpcode(), "GraviSuite's key queries are static");
+        assertEquals(KEYBOARD, jump.owner);
+        assertEquals(GraviSuiteFlightPatch.JUMP_KEY, jump.name, "the second guard must read the jump key");
+        assertEquals(
+            Opcodes.ALOAD,
+            insns.get(store - 4)
+                .getOpcode());
+        assertEquals(
+            Opcodes.POP,
+            insns.get(store - 5)
+                .getOpcode(),
+            "the keyboard push must be popped, as stock does");
+        FieldInsnNode jumpKeyboard = (FieldInsnNode) insns.get(store - 6);
+        assertEquals(Opcodes.GETSTATIC, jumpKeyboard.getOpcode());
+        assertEquals(GRAVISUITE, jumpKeyboard.owner, "the guard must push the keyboard field the clamps use");
+        assertEquals("keyboard", jumpKeyboard.name);
+        assertEquals("L" + KEYBOARD + ";", jumpKeyboard.desc);
+
+        JumpInsnNode sneakGuard = (JumpInsnNode) insns.get(store - 7);
+        assertEquals(Opcodes.IFEQ, sneakGuard.getOpcode());
+        MethodInsnNode sneak = (MethodInsnNode) insns.get(store - 8);
+        assertEquals(Opcodes.INVOKESTATIC, sneak.getOpcode());
+        assertEquals(KEYBOARD, sneak.owner);
+        assertEquals(GraviSuiteFlightPatch.SNEAK_KEY, sneak.name, "the first guard must read the sneak key");
+        assertSame(sneakGuard.label, jumpGuard.label, "both guards must skip the floor together");
+
+        // 3. the skip target sits right after the store and carries the one new frame
+        AbstractInsnNode join = motion.getNext();
+        assertTrue(join instanceof LabelNode, "the floor must be followed by its join label");
+        assertSame(sneakGuard.label, join);
+        AbstractInsnNode frame = ((LabelNode) join).getNext();
+        assertTrue(frame instanceof FrameNode, "the join label must carry a frame");
+        assertEquals(Opcodes.F_SAME, ((FrameNode) frame).type);
+
+        // 4. placed after the oldMotionY restore store and after the clamp join
+        int restore = -1;
+        for (int i = 0; i < store; i++) {
+            AbstractInsnNode node = insns.get(i);
+            if (node.getOpcode() == Opcodes.PUTFIELD && MOTION_Y.equals(((FieldInsnNode) node).name)) {
+                restore = i;
+            }
+        }
+        assertTrue(restore > 0, "no oldMotionY restore store before the floor");
+        assertTrue(store > restore, "the floor must sit after every clamp write");
+
+        // 5. the floor starts exactly at the clamp branches' join label, which is also
+        // where the method's own hover test lands (offset 475 in the shipped build)
+        AbstractInsnNode first = insns.get(store - HOLD_BEFORE_STORE);
+        int landers = 0;
         for (AbstractInsnNode node : method.instructions.toArray()) {
-            assertFalse(node.getOpcode() == Opcodes.GOTO, "the hold branch must not need a GOTO");
+            if (!(node instanceof JumpInsnNode)) {
+                continue;
+            }
+            if (nextReal(((JumpInsnNode) node).label.getNext()) == first) {
+                landers++;
+            }
+        }
+        assertEquals(3, landers, "both clamp paths and the hover-off path must land on the floor start");
+
+        // no GOTO anywhere: the guards jump forward to their own join label
+        for (AbstractInsnNode node : method.instructions.toArray()) {
+            assertFalse(node.getOpcode() == Opcodes.GOTO, "the floor must not need a GOTO");
         }
 
-        // the sneak-only value is still stock
-        assertEquals(1, count(method, -0.2d), "the sneak-only clamp moved");
+        // the stock clamps are untouched: 0.2d up, -0.2d down, ceiling intact
+        assertEquals(1, count(method, 0.2d), "the jump-only clamp moved: " + doubleConstants(method));
+        assertEquals(1, count(method, -0.2d), "the stock sink literal moved: " + doubleConstants(method));
         assertEquals(
             1,
             count(method, GraviSuiteFlightPatch.ASCENT_CEILING_CONSTANT),
-            "the clamp was lifted by the hold branch");
+            "the ceiling moved: " + doubleConstants(method));
+    }
+
+    /**
+     * The floor sits on the label the {@code if (hover)} test jumps to when hover is
+     * off, so it has to repeat the hover test itself — otherwise plain jetpack flight
+     * with sneak + jump would zero {@code motionY} and kill the thrust.
+     */
+    @Test
+    void theFloorIsGatedOnTheHoverFlagSoHoverOffNeverStoresZero() {
+        byte[] patched = GraviSuiteFlightPatch
+            .apply(graviClass(GraviSuiteFlightPatch.ASCENT_CEILING_CONSTANT, 0.2d), false, false, true)
+            .bytes();
+        MethodNode method = method(patched);
+        List<AbstractInsnNode> insns = realInsns(method);
+
+        int store = floorIndex(insns);
+        assertTrue(store > 0, "no shift+space motionY floor in the method");
+
+        // (a) the block starts with the method's own hover flag: the ILOAD whose
+        // IFEQ used to skip the clamp block, which is local 1 in the shipped build
+        AbstractInsnNode gateLoad = insns.get(store - HOLD_BEFORE_STORE);
+        assertEquals(Opcodes.ILOAD, gateLoad.getOpcode(), "the floor must start with the hover flag load");
+        assertEquals(HOVER_LOCAL, ((VarInsnNode) gateLoad).var, "the floor must read the method's own hover flag");
+        AbstractInsnNode gateBranch = insns.get(store - HOLD_BEFORE_STORE + 1);
+        assertEquals(Opcodes.IFEQ, gateBranch.getOpcode(), "the hover test must branch over the block");
+
+        // (b) taking that IFEQ skips the whole block: its target is the join label
+        // right after the store, and the next real instruction there is the method's
+        // original one, not part of the floor
+        JumpInsnNode gate = (JumpInsnNode) gateBranch;
+        FieldInsnNode motion = (FieldInsnNode) insns.get(store + 1);
+        assertTrue(
+            method.instructions.indexOf(gate.label) > method.instructions.indexOf(motion),
+            "the skip target must sit after the store");
+        assertEquals(
+            Opcodes.ICONST_1,
+            nextReal(gate.label.getNext()).getOpcode(),
+            "hover off must land past the floor, on the method's own next instruction");
+        assertSame(((JumpInsnNode) insns.get(store - 7)).label, gate.label, "the sneak guard must skip with the gate");
+        assertSame(((JumpInsnNode) insns.get(store - 2)).label, gate.label, "the jump guard must skip with the gate");
+
+        // (c) the hover-off branch lands exactly on the floor's first instruction, so
+        // the gate is the only thing keeping it out with hover off
+        int landings = 0;
+        for (AbstractInsnNode node : method.instructions.toArray()) {
+            if (node.getOpcode() != Opcodes.ILOAD) {
+                continue;
+            }
+            AbstractInsnNode branch = nextReal(node.getNext());
+            if (branch == null || branch.getOpcode() != Opcodes.IFEQ) {
+                continue;
+            }
+            if (nextReal(((JumpInsnNode) branch).label.getNext()) == gateLoad) {
+                landings++;
+                assertEquals(HOVER_LOCAL, ((VarInsnNode) node).var, "the hover-off test must read the hover flag");
+            }
+        }
+        assertEquals(1, landings, "the hover-off branch must land on the floor block start");
+
+        // (d) a second pass over the gated bytes still reports done
+        GraviSuiteFlightPatch.Result twice = GraviSuiteFlightPatch.apply(patched, false, false, true);
+        assertEquals(GraviSuiteFlightPatch.State.ALREADY_PATCHED, twice.state(), twice.detail());
+        assertSame(patched, twice.bytes());
+        assertEquals(1, holdStores(method(patched)), "the floor was duplicated");
+    }
+
+    /**
+     * The floor is anchored on the clamp branches' join label. If the method's hover
+     * test does not jump to that same label, the floor would run with hover off or not
+     * at all, so the class is refused rather than guessed at.
+     */
+    @Test
+    void refusesAClassWhoseHoverTestDoesNotJoinTheClampBranches() {
+        byte[] split = graviClassWithSplitHoverTarget();
+        GraviSuiteFlightPatch.Result result = GraviSuiteFlightPatch.apply(split, false, false, true);
+        assertEquals(GraviSuiteFlightPatch.State.UNEXPECTED_SHAPE, result.state(), result.detail());
+        assertSame(split, result.bytes(), "a refused class is handed back untouched");
+        assertTrue(
+            result.detail()
+                .contains("hover"),
+            result.detail());
+
+        // the refusal is whole: the guard does not land either
+        GraviSuiteFlightPatch.Result both = GraviSuiteFlightPatch.apply(split, true, true, true);
+        assertEquals(GraviSuiteFlightPatch.State.UNEXPECTED_SHAPE, both.state(), both.detail());
+        assertSame(split, both.bytes());
     }
 
     // ---- the switches are independent --------------------------------------
@@ -849,42 +961,69 @@ class GraviSuiteFlightPatchTest {
         return (MethodInsnNode) call;
     }
 
-    /** How many {@code 0.08d -> DSTORE} pairs the method holds: the hold branch. */
+    /** How many {@code ALOAD player, DCONST_0, PUTFIELD motionY:D} floors the method holds. */
     private static int holdStores(MethodNode method) {
+        List<AbstractInsnNode> insns = realInsns(method);
         int n = 0;
-        for (AbstractInsnNode insn : method.instructions.toArray()) {
-            if (!(insn instanceof LdcInsnNode) || !(((LdcInsnNode) insn).cst instanceof Double)) {
-                continue;
-            }
-            if (((Double) ((LdcInsnNode) insn).cst).doubleValue() != GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET) {
-                continue;
-            }
-            AbstractInsnNode next = insn.getNext();
-            while (next != null && next.getOpcode() < 0) {
-                next = next.getNext();
-            }
-            if (next != null && next.getOpcode() == Opcodes.DSTORE) {
+        for (AbstractInsnNode insn : insns) {
+            if (floorTripleIndex(insns, insn) >= 0) {
                 n++;
             }
         }
         return n;
     }
 
-    /** The double stored at the injected hold site, read back from the patched bytes. */
+    /** The double stored at the injected floor site, read back from the patched bytes. */
     private static double holdStoredValue(MethodNode method) {
-        for (AbstractInsnNode insn : method.instructions.toArray()) {
-            if (!(insn instanceof LdcInsnNode) || !(((LdcInsnNode) insn).cst instanceof Double)) {
-                continue;
-            }
-            if (((Double) ((LdcInsnNode) insn).cst).doubleValue() != GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET) {
-                continue;
-            }
-            AbstractInsnNode next = nextReal(insn.getNext());
-            if (next != null && next.getOpcode() == Opcodes.DSTORE) {
-                return ((Double) ((LdcInsnNode) insn).cst).doubleValue();
+        List<AbstractInsnNode> insns = realInsns(method);
+        for (int i = 0; i < insns.size(); i++) {
+            if (insns.get(i)
+                .getOpcode() == Opcodes.DCONST_0 && floorTripleIndex(insns, insns.get(i)) >= 0) {
+                return 0.0d;
             }
         }
-        throw new AssertionError("no shift+space hold store in these bytes");
+        throw new AssertionError("no shift+space floor store in these bytes");
+    }
+
+    /** The index of the one {@code DCONST_0} of the floor triple, or -1. */
+    private static int floorIndex(List<AbstractInsnNode> insns) {
+        for (int i = 0; i < insns.size(); i++) {
+            if (floorTripleIndex(insns, insns.get(i)) >= 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * The index of {@code insn} in {@code insns} when it is the {@code DCONST_0} of an
+     * {@code ALOAD player, DCONST_0, PUTFIELD motionY:D} triple, or -1.
+     *
+     * <p>
+     * The field is checked by owner, name and descriptor, because anything else — a
+     * different field, a float store, a store to the local — is not the floor.
+     */
+    private static int floorTripleIndex(List<AbstractInsnNode> insns, AbstractInsnNode insn) {
+        if (insn.getOpcode() != Opcodes.DCONST_0) {
+            return -1;
+        }
+        int i = insns.indexOf(insn);
+        if (i < 1 || i + 1 >= insns.size()) {
+            return -1;
+        }
+        if (insns.get(i - 1)
+            .getOpcode() != Opcodes.ALOAD) {
+            return -1;
+        }
+        AbstractInsnNode after = insns.get(i + 1);
+        if (!(after instanceof FieldInsnNode) || after.getOpcode() != Opcodes.PUTFIELD) {
+            return -1;
+        }
+        FieldInsnNode field = (FieldInsnNode) after;
+        if (!PLAYER.equals(field.owner) || !MOTION_Y.equals(field.name) || !"D".equals(field.desc)) {
+            return -1;
+        }
+        return i;
     }
 
     /** The double stored at the jump clamp site: {@code isJumpKeyDown -> IFEQ -> LDC2_W -> DSTORE}. */
@@ -1010,6 +1149,21 @@ class GraviSuiteFlightPatchTest {
 
     private static byte[] graviClassWithCeiling(double jumpClamp, double ceiling, boolean includeSneakClamp,
         boolean sneakExpression) {
+        return graviClassWithCeiling(jumpClamp, ceiling, includeSneakClamp, sneakExpression, false);
+    }
+
+    /**
+     * The same shape, but with the hover test jumping to a label that is <b>not</b>
+     * the clamp branches' join label. No real GraviSuite build looks like this; it is
+     * the shape that must be refused, because a floor placed at the clamp join would
+     * then run on the hover-off path and still be there with hover off.
+     */
+    private static byte[] graviClassWithSplitHoverTarget() {
+        return graviClassWithCeiling(0.2d, GraviSuiteFlightPatch.ASCENT_CEILING_CONSTANT, true, false, true);
+    }
+
+    private static byte[] graviClassWithCeiling(double jumpClamp, double ceiling, boolean includeSneakClamp,
+        boolean sneakExpression, boolean splitHoverTarget) {
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
         writer.visit(
             Opcodes.V1_8,
@@ -1054,7 +1208,11 @@ class GraviSuiteFlightPatchTest {
         mv.visitFieldInsn(Opcodes.PUTFIELD, PLAYER, MOTION_Y, "D");
 
         // if (hover) { ... clamp ... }
-        Label end = new Label();
+        // The shipped class joins the hover-off branch and both clamp branches on one
+        // label (offset 475), so hover off lands exactly on the floor's first
+        // instruction. Only the refusal fixture splits them.
+        Label afterClamp = new Label();
+        Label end = splitHoverTarget ? new Label() : afterClamp;
         mv.visitVarInsn(Opcodes.ILOAD, 1);
         mv.visitJumpInsn(Opcodes.IFEQ, end);
 
@@ -1110,7 +1268,6 @@ class GraviSuiteFlightPatchTest {
         mv.visitVarInsn(Opcodes.DSTORE, 13);
 
         // if (motionY > v) { motionY = v; if (oldMotionY > motionY) motionY = oldMotionY; }
-        Label afterClamp = new Label();
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         mv.visitFieldInsn(Opcodes.GETFIELD, PLAYER, MOTION_Y, "D");
         mv.visitVarInsn(Opcodes.DLOAD, 13);
@@ -1128,8 +1285,11 @@ class GraviSuiteFlightPatchTest {
         mv.visitVarInsn(Opcodes.DLOAD, 11);
         mv.visitFieldInsn(Opcodes.PUTFIELD, PLAYER, MOTION_Y, "D");
         mv.visitLabel(afterClamp);
-
-        mv.visitLabel(end);
+        if (splitHoverTarget) {
+            // the hover-off label sits at its own offset, not on the clamp join
+            mv.visitInsn(Opcodes.NOP);
+            mv.visitLabel(end);
+        }
         mv.visitInsn(Opcodes.ICONST_1);
         mv.visitInsn(Opcodes.IRETURN);
         mv.visitMaxs(0, 0);

@@ -1415,24 +1415,38 @@ public final class SelfTest {
      */
     private void checkFlightHoldAltitude() {
         check(
-            "flight hold floors motionY at 0.0: chestplate "
-                + ChestplateFlight.hoverVerticalTarget(true, true, true)
+            "flight hold floors motionY at 0.0: chestplate " + ChestplateFlight.hoverVerticalTarget(true, true, true)
                 + ", gravisuite "
                 + GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET,
             ChestplateFlight.hoverVerticalTarget(true, true, true) == 0.0f
                 && ChestplateFlight.HOLD_ALTITUDE_TARGET == 0.0f
                 && GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET == 0.0d);
         check(
-            "flight pull: jupiter (0.0f) -> "
-                + FlightGravity.effectivePullFor(0.0f)
+            "flight pull, two planets (jupiter, moon): jupiter (0.0f) -> " + FlightGravity.effectivePullFor(0.0f)
                 + ", moon (0.062f) -> "
                 + FlightGravity.effectivePullFor(0.062f),
-            Math.abs(FlightGravity.effectivePullFor(0.0f) - 0.08d) < 1.0e-9
-                && Math.abs(FlightGravity.effectivePullFor(0.062f) - 0.018d) < 1.0e-9);
+            flightPullCheckPasses());
         Patchee.LOG.info(
             "[SelfTest] flight hold: chestplate hold injected {}, gravity cancel patched {}, refused {}",
             ChestplateFlight.holdPatched(),
             FlightGravity.patched(),
             FlightGravity.refused());
+    }
+
+    /**
+     * The predicate behind the pull line above: the zero declaration gets the full
+     * {@code 0.08} and the Moon's {@code 0.062f} gets {@code 0.018}. Two planets, not
+     * three — Jupiter and the Moon are what the check reads.
+     *
+     * <p>
+     * The window is {@code 1e-6}, not {@code 1e-9}: the Moon's declaration is a
+     * {@code float}, and widening {@code 0.062f} to {@code double} and subtracting it
+     * from {@code 0.08} leaves {@code 0.018000001013278963}, so a 1e-9 window would
+     * log FAIL on a correct build. Exposed so a test can assert the boot line and the
+     * constants agree.
+     */
+    public static boolean flightPullCheckPasses() {
+        return Math.abs(FlightGravity.effectivePullFor(0.0f) - 0.08d) < 1.0e-6
+            && Math.abs(FlightGravity.effectivePullFor(0.062f) - 0.018d) < 1.0e-6;
     }
 }

@@ -439,7 +439,9 @@ public final class ChestplateFlightPatch {
         if (!hoverTestLoadsLocal(method, HOVER_FLAG_LOCAL)) {
             return fail(
                 original,
-                "the if (hover) test in " + METHOD_NAME + " does not load local " + HOVER_FLAG_LOCAL
+                "the if (hover) test in " + METHOD_NAME
+                    + " does not load local "
+                    + HOVER_FLAG_LOCAL
                     + ", so the hover gate on the shift+space hold and the ground guard cannot be placed without "
                     + "guessing");
         }
@@ -509,7 +511,8 @@ public final class ChestplateFlightPatch {
                 return fail(
                     original,
                     "the oldMotionY restore store reads player local " + holdAnchor.playerLocal
-                        + " but the key queries read local " + holdCode.playerLocal
+                        + " but the key queries read local "
+                        + holdCode.playerLocal
                         + ", so the shift+space branch cannot be built");
             }
         }
@@ -915,8 +918,7 @@ public final class ChestplateFlightPatch {
                 continue;
             }
             AbstractInsnNode load = previousReal(insn);
-            if (load != null && load.getOpcode() == Opcodes.ILOAD
-                && ((VarInsnNode) load).var == HOVER_FLAG_LOCAL) {
+            if (load != null && load.getOpcode() == Opcodes.ILOAD && ((VarInsnNode) load).var == HOVER_FLAG_LOCAL) {
                 return true;
             }
         }

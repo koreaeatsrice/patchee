@@ -79,58 +79,48 @@ import org.objectweb.asm.tree.VarInsnNode;
  *
  * <p>
  * The clamp sites are still found by <i>shape</i> — {@code GETSTATIC keyboard,
- * POP, ALOAD player, INVOKESTATIC key, IFEQ, LDC2_W double, DSTORE local} —
- * because the shift+space hold is anchored inside the sneak-taken block. The
- * value filter tells them apart: the jump site accepts only the stock
- * {@value #HOVER_JUMP_CLAMP}, the sneak site only the stock {@value #SNEAK_CLAMP}.
- * The hold branch's own {@value #HOLD_ALTITUDE_TARGET} store is neither value, so
- * it is excluded.
+ * POP, ALOAD player, INVOKESTATIC key, IFEQ, LDC2_W double, DSTORE local} — and the
+ * sneak site is what anchors the floor: its {@value #SNEAK_CLAMP} store marks the
+ * start of the hover block's clamp chain, and the floor goes on that chain's join
+ * label. The value filter tells the two sites apart: the jump site accepts only the
+ * stock {@value #HOVER_JUMP_CLAMP}, the sneak site only the stock
+ * {@value #SNEAK_CLAMP}. The floor writes {@code motionY} and inserts no third clamp
+ * literal, so neither filter gets a new match.
  *
  * <p>
- * <b>2. Hold.</b> Because sneak is tested after jump, holding both keys gives the
- * sneak target (stock {@code -0.2d}) and the player sinks. Edit 2 inserts seven
- * instructions after the sneak store and before the label its {@code IFEQ} jumps
- * to:
+ * <b>2. Hold.</b> A clamp target is a cap, not a floor: it only lowers the motion,
+ * so a leftover downward motion still sinks the player, and at low charge the
+ * thrust may not be enough to lift them. The hold therefore floors the motion
+ * outright. Edit 2 inserts one gated branch at the <b>end</b> of the hover block,
+ * right after the clamp branches' join label — offset 475 in the shipped build,
+ * which is also where the {@code if (hover)} test at offset 329 jumps when hover
+ * is off — and before the {@code capabilities.isFlying} test that follows it:
  *
  * <pre>
- * v = -0.2d; // stock, untouched
- * if (isJumpKeyDown(player)) v = 0.0d; // &lt;- inserted last, so it wins
+ * if (hover &amp;&amp; isSneakKeyDown(player) &amp;&amp; isJumpKeyDown(player)) {
+ *     player.motionY = 0.0d; // &lt;- inserted, after every clamp write
+ * }
  * </pre>
  *
- * Sneak alone keeps the stock sink; sneak + jump caps the tick's target at zero.
- * Zero is the only per-tick displacement that holds: one tick moves the player by
- * {@code motionY} and only then subtracts the pull and multiplies by
- * {@code 0.98}, so the clamp's target <i>is</i> the displacement.
- *
- * <p>
- * <b>Known gap.</b> A clamp target is a cap, not a floor: it only lowers the
- * motion, so the shift+space hold here still just limits the climb. A leftover
- * downward motion can still sink the player, and at low charge the thrust may not
- * be enough to lift them, so this item can still drift down while both keys are
- * held. That is a known gap, tracked for a follow-up; it is not fixed by this
- * patch.
- *
- * <p>
- * This item keeps that capped-target form rather than the outright
- * {@code motionY = 0} store the IC2 patch uses, and the reason is geometry, not
- * intent: in this method the clamp branches' join label (offset 475) is also the
- * label the {@code if (hover)} at offset 329 jumps to, so there is <b>no</b>
- * instruction inside the hover block after both clamp paths. A store placed after
- * that label would also run with hover off — zeroing {@code motionY} in ordinary
- * jetpack flight — and a store placed before it would run only on the path where
- * {@code oldMotionY > motionY}. So the clamp target is the only honest place for
- * this class: a store outside the block would also fire with hover off — and this
- * {@code static useJetpack} is shared with ordinary jetpack flight — while one
- * inside would fire on only one clamp path.
+ * Zero holds because one tick moves the player by {@code motionY} and only then
+ * subtracts the pull and multiplies by {@code 0.98}: the value written is the
+ * displacement, so zero is what stands still. The hover test is repeated as the
+ * block's first instruction because that join label is on the hover-off path too;
+ * without the gate, ordinary jetpack flight and the crouch jump on the ground would
+ * be zeroed by holding sneak + jump.
  *
  * <p>
  * GraviSuite restores a larger previous motion, so a climb already in progress is
- * damped to a stop over a few ticks, not cut dead. The keyboard field and the
- * player local are copied from the method's own instructions — no name is
- * guessed. The branch adds no {@code GOTO}, no new label and no new frame: its
- * {@code IFEQ} jumps to the sneak branch's own join label, which already carries a
- * frame. Sitting after the store also keeps the sneak-clamp shape intact, so a
- * second pass still finds the site.
+ * damped to a stop over a few ticks, not cut dead. The keyboard field, the player
+ * local and the two key queries are copied from the method's own instructions — no
+ * name is guessed. The hover flag is not guessed either: it is the one {@code
+ * ILOAD} whose {@code IFEQ} targets the label that the clamp chain's own {@code
+ * motionY > v} tests ({@code DCMPL} followed by a jump) also target — local 1 in the
+ * shipped build — and a class where that pair is not unique is refused. The
+ * branch's own join is a new label carrying one {@code F_SAME} frame — the locals
+ * are unchanged and none is added — so no existing frame changes. It sits after
+ * the join label and before the next test, so both clamp paths and the hover-off
+ * path reach it, and the sneak-clamp shape stays intact for a second pass.
  *
  * <p>
  * <b>3. Ground guard.</b> The method ends (offsets 499-549) by clearing
@@ -266,21 +256,25 @@ public final class GraviSuiteFlightPatch {
     public static final double SNEAK_CLAMP = -0.2d;
 
     /**
-     * The shift + space value written into the hover clamp local: {@code 0.0d}.
+     * The value the shift + space floor stores into {@code motionY}: {@code 0.0d}.
      *
      * <p>
-     * The clamp target <i>is</i> the tick's displacement, because one tick moves the
+     * The stored value <i>is</i> the tick's displacement, because one tick moves the
      * player by {@code motionY} and only then subtracts the pull and multiplies by
-     * {@code 0.98}. So zero is the value that holds, and the earlier
-     * {@code 0.08} target climbed 1.6 blocks a second.
+     * {@code 0.98}. So zero is the value that holds, and the earlier {@code 0.08}
+     * target climbed 1.6 blocks a second.
      *
      * <p>
-     * This class keeps the capped-target form (the store lands in the sneak-taken
-     * block, before its join label) because its clamp join label is also the hover
-     * block's end; see the class doc. IC2's class takes an outright
-     * {@code motionY = 0.0d} store instead.
+     * This class keeps the stock clamps as the cap case — jump alone still climbs at
+     * GraviSuite's {@value #HOVER_JUMP_CLAMP}, sneak alone still sinks at
+     * {@value #SNEAK_CLAMP} — and the floor is written after both, so nothing can
+     * put a negative motion back inside the same tick. IC2's class takes the same
+     * outright {@code motionY = 0.0d} store.
      */
     public static final double HOLD_ALTITUDE_TARGET = 0.0d;
+
+    /** The {@code D} descriptor of {@code motionY}, the field the floor writes. */
+    static final String MOTION_FIELD_DESC = "D";
 
     /** How many hover-clamp sites a healthy class has. */
     public static final int SITE_COUNT = 1;
@@ -529,21 +523,40 @@ public final class GraviSuiteFlightPatch {
         // The Advanced Nano sits on the lowest rung of the flight ladder, so this
         // patch never rewrites the vertical clamps: the jump clamp keeps
         // GraviSuite's stock 0.2d and the stock -0.2d sink stays as it ships. The
-        // shift+space hold still has to be anchored inside the sneak-taken block,
-        // so the stock sneak site is still required for it; the ground guard does
-        // not need it.
+        // floor is anchored on the clamp branches' join label, which the stock sneak
+        // site's own IFEQ targets too, so the stock sneak site is still required to
+        // find it; the ground guard does not need it.
         //
-        // This is the one place the twin classes differ, and it is geometry, not
-        // intent: GraviSuite's hold can only be anchored on the sneak-taken block's
-        // join label, which is not there when the stock sneak clamp site is gone, so
-        // the hold is skipped without the site. IC2's hold is anchored on the jump
-        // store instead, so ChestplateFlightPatch still places it in that case.
+        // This is the one place the twin classes differ: GraviSuite's floor is only
+        // placed when the stock sneak site is there to hand over its join label, so a
+        // class where another mixin already rewrote that store is skipped rather than
+        // guessed at. IC2's floor is anchored on the jump store, so
+        // ChestplateFlightPatch still places it in that case. No vertical rewrite
+        // ships for this item either, so liftApplied is false on every path and the
+        // lift argument is deliberately not consulted.
         boolean verticalApplicable = sneak != null;
-        // The lift argument is deliberately not consulted: no vertical rewrite ships
-        // for this item, so liftApplied is false on every path.
         boolean guardDone = hasGuardHook(method);
-        boolean holdDone = verticalApplicable && hasHoldBranch(method, sneak);
-        // The hold is added inside the sneak-taken block by placeHold.
+        // The floor lands at the end of the hover block, right after the clamp
+        // branches' join label. That label must be the target of the method's own
+        // hover test, or the floor would either run with hover off or never run at
+        // all; holdAnchor checks that and the field the clamps write.
+        HoldAnchor anchor = null;
+        if (hold && verticalApplicable) {
+            anchor = holdAnchor(method, sneak);
+            if (anchor == null) {
+                return new Result(
+                    State.UNEXPECTED_SHAPE,
+                    original,
+                    0,
+                    false,
+                    false,
+                    false,
+                    false,
+                    "the clamp branches' join label is not the single target of the method's hover test, or the "
+                        + "clamp chain writes no single double field, so the shift+space floor cannot be placed");
+            }
+        }
+        boolean holdDone = anchor != null && hasFloor(method, anchor.hover.join, anchor.motion);
         boolean needHold = hold && verticalApplicable && !holdDone;
         boolean needGuard = guard && !guardDone;
         // A missing sneak site is not a refusal: the guard still applies, and only a
@@ -564,18 +577,7 @@ public final class GraviSuiteFlightPatch {
 
         int sitesChanged = 0;
         if (needHold) {
-            if (!placeHold(method, sneak, clampLocal)) {
-                return new Result(
-                    State.UNEXPECTED_SHAPE,
-                    original,
-                    0,
-                    false,
-                    false,
-                    false,
-                    false,
-                    "the sneak branch's stock store is not a DSTORE to the jump clamp's local, or its join "
-                        + "label is not the target of exactly one jump, so the shift+space branch cannot be placed");
-            }
+            placeFloor(method, clamp, sneak, anchor);
             sitesChanged++;
         }
         if (needGuard) {
@@ -600,7 +602,7 @@ public final class GraviSuiteFlightPatch {
     private static String describe(boolean guard, boolean hold) {
         StringBuilder text = new StringBuilder();
         if (hold) {
-            text.append("shift+space target ")
+            text.append("shift+space motionY ")
                 .append(HOLD_ALTITUDE_TARGET);
         }
         if (guard) {
@@ -750,104 +752,241 @@ public final class GraviSuiteFlightPatch {
     }
 
     /**
-     * True when the shift+space overwrite is already in the sneak-taken block: a
-     * {@value #HOLD_ALTITUDE_TARGET} store to the clamp local sitting after the sneak-only store,
-     * before the sneak branch's join label.
+     * The hover test at the end of the hover block: the one {@code ILOAD} whose
+     * {@code IFEQ} targets a label that the clamp chain's own conditional jumps also
+     * target. In the shipped build that is offset 328 {@code iload_1} / {@code ifeq
+     * 475}, where 475 is the join of the two {@code ifle}s at 450 and 466 — so this is
+     * what proves local 1 is the hover flag, and it is where the floor goes.
+     *
+     * <p>
+     * Null unless exactly one such pair exists: the caller then refuses the class
+     * rather than emitting a floor that would run with hover off.
      */
-    static boolean hasHoldBranch(MethodNode method, ClampSite sneak) {
+    static HoverJoin hoverJoin(MethodNode method, ClampSite sneak) {
+        HoverJoin found = null;
+        int matches = 0;
+        for (AbstractInsnNode insn : method.instructions.toArray()) {
+            if (insn.getOpcode() != Opcodes.ILOAD) {
+                continue;
+            }
+            AbstractInsnNode branch = nextReal(insn.getNext());
+            if (branch == null || branch.getOpcode() != Opcodes.IFEQ) {
+                continue;
+            }
+            LabelNode target = ((JumpInsnNode) branch).label;
+            if (!isClampJoin(method, sneak, target)) {
+                continue;
+            }
+            matches++;
+            found = new HoverJoin(((VarInsnNode) insn).var, target);
+        }
+        return matches == 1 ? found : null;
+    }
+
+    /**
+     * True when {@code target} sits after the stock sneak clamp store and one of the
+     * clamp chain's own {@code motionY > v} tests also targets it — a conditional jump
+     * whose compare ({@code DCMPL}) sits right before it. That is the join of both
+     * clamp paths, which the hover test shares in the shipped class. A key-query branch
+     * is never matched, so the floor's own {@code IFEQ}s cannot be mistaken for it.
+     */
+    private static boolean isClampJoin(MethodNode method, ClampSite sneak, LabelNode target) {
         AbstractInsnNode store = nextReal(sneak.value.getNext());
         if (store == null) {
             return false;
         }
-        for (AbstractInsnNode insn = store.getNext(); insn != null; insn = insn.getNext()) {
-            if (insn == sneak.join) {
-                return false;
-            }
-            if (!(insn instanceof LdcInsnNode)) {
+        int storeIndex = method.instructions.indexOf(store);
+        if (method.instructions.indexOf(target) <= storeIndex) {
+            return false;
+        }
+        for (AbstractInsnNode insn = store.getNext(); insn != null && insn != target; insn = insn.getNext()) {
+            if (!(insn instanceof JumpInsnNode) || ((JumpInsnNode) insn).label != target) {
                 continue;
             }
-            Object cst = ((LdcInsnNode) insn).cst;
-            if (!(cst instanceof Double) || ((Double) cst).doubleValue() != HOLD_ALTITUDE_TARGET) {
-                continue;
-            }
-            AbstractInsnNode after = nextReal(insn.getNext());
-            if (after != null && after.getOpcode() == Opcodes.DSTORE && ((VarInsnNode) after).var == sneak.local) {
+            AbstractInsnNode compare = previousReal(insn);
+            if (compare != null && compare.getOpcode() == Opcodes.DCMPL) {
                 return true;
             }
         }
         return false;
     }
 
-    /**
-     * Put the shift+space hold inside the sneak-taken block, right after the stock
-     * sneak store:
-     *
-     * <pre>
-     * v = -0.2d; // stock, untouched
-     * if (isJumpKeyDown(player)) v = 0.0d; // hold, so it wins
-     * </pre>
-     *
-     * <p>
-     * The {@code IFEQ} jumps to the sneak branch's own join label, so no
-     * {@code GOTO}, no new label and no new frame is added. Refuses - the caller
-     * fails the whole patch - unless exactly one jump targets that join label.
-     *
-     * <p>
-     * Refuses - the caller fails the whole patch - unless the stock sneak store is
-     * a {@code DSTORE} to the jump clamp's local and exactly one jump targets the
-     * join label.
-     *
-     * @return true when the hold was placed
-     */
-    private static boolean placeHold(MethodNode method, ClampSite sneak, int local) {
-        AbstractInsnNode stockStore = nextReal(sneak.value.getNext());
-        if (stockStore == null || stockStore.getOpcode() != Opcodes.DSTORE || ((VarInsnNode) stockStore).var != local) {
-            return false;
+    /** The hover flag's local and the join label its {@code IFEQ} targets. */
+    static final class HoverJoin {
+
+        final int hoverLocal;
+        final LabelNode join;
+
+        HoverJoin(int hoverLocal, LabelNode join) {
+            this.hoverLocal = hoverLocal;
+            this.join = join;
         }
-        InsnList ordered = new InsnList();
-        if (!appendHold(method, sneak, local, ordered)) {
-            return false;
-        }
-        method.instructions.insert(stockStore, ordered);
-        return true;
     }
 
     /**
-     * Append the shift+space overwrite to the ordered edit list that goes inside
-     * the sneak-taken block:
-     *
-     * <pre>
-     * v = -0.2d; // stock, untouched
-     * if (isJumpKeyDown(player)) v = 0.0d; // &lt;- appended, so it wins
-     * </pre>
-     *
-     * The {@code IFEQ} jumps to the sneak branch's own join label, so no
-     * {@code GOTO}, no new label and no new frame is added. Refuses - the caller
-     * fails the whole patch - unless exactly one jump targets that join label.
-     *
-     * @return true when the seven instructions were appended
+     * Where the floor goes and what it writes: the hover test at the clamp branches'
+     * join label, the {@code motionY} field the clamp chain itself writes, and the
+     * first instruction after the join (offset 475's {@code aload_0}), which the
+     * floor is inserted before.
      */
-    private static boolean appendHold(MethodNode method, ClampSite sneak, int local, InsnList inserted) {
-        LabelNode join = sneak.join;
-        // the join label must belong to the sneak branch and nothing else
-        int joins = 0;
-        for (AbstractInsnNode insn : method.instructions.toArray()) {
-            if (insn instanceof JumpInsnNode && ((JumpInsnNode) insn).label == join) {
-                joins++;
+    static final class HoldAnchor {
+
+        final HoverJoin hover;
+        final FieldInsnNode motion;
+        final AbstractInsnNode after;
+
+        HoldAnchor(HoverJoin hover, FieldInsnNode motion, AbstractInsnNode after) {
+            this.hover = hover;
+            this.motion = motion;
+            this.after = after;
+        }
+    }
+
+    /**
+     * The end of the hover block: the clamp branches' join label (the sneak site's
+     * own {@code IFEQ} target), the {@code motionY} field written between the sneak
+     * clamp value and that label, and the first instruction after the label.
+     *
+     * <p>
+     * Returns null unless the join label is the target of exactly one {@code ILOAD +
+     * IFEQ} pair (the hover test) and every double {@code PUTFIELD} in the clamp
+     * chain writes the same field. The caller then refuses rather than guessing,
+     * because a floor placed off that label would either run with hover off or never
+     * run at all.
+     */
+    static HoldAnchor holdAnchor(MethodNode method, ClampSite sneak) {
+        HoverJoin hover = hoverJoin(method, sneak);
+        if (hover == null) {
+            return null;
+        }
+        FieldInsnNode motion = null;
+        for (AbstractInsnNode insn = sneak.value.getNext(); insn != null && insn != hover.join; insn = insn.getNext()) {
+            if (!(insn instanceof FieldInsnNode) || insn.getOpcode() != Opcodes.PUTFIELD) {
+                continue;
+            }
+            FieldInsnNode store = (FieldInsnNode) insn;
+            if (!MOTION_FIELD_DESC.equals(store.desc)) {
+                continue;
+            }
+            if (motion == null) {
+                motion = store;
+            } else if (!sameField(motion, store)) {
+                return null;
             }
         }
-        if (joins != 1) {
-            return false;
+        AbstractInsnNode after = nextReal(hover.join.getNext());
+        if (motion == null || after == null) {
+            return null;
         }
-        inserted
-            .add(new FieldInsnNode(Opcodes.GETSTATIC, sneak.keyboard.owner, sneak.keyboard.name, sneak.keyboard.desc));
-        inserted.add(new InsnNode(Opcodes.POP));
-        inserted.add(new VarInsnNode(Opcodes.ALOAD, sneak.playerLocal));
-        inserted.add(new MethodInsnNode(Opcodes.INVOKESTATIC, sneak.jumpCall.owner, JUMP_KEY, KEY_DESC, false));
-        inserted.add(new JumpInsnNode(Opcodes.IFEQ, join));
-        inserted.add(new LdcInsnNode(Double.valueOf(HOLD_ALTITUDE_TARGET)));
-        inserted.add(new VarInsnNode(Opcodes.DSTORE, local));
-        return true;
+        return new HoldAnchor(hover, motion, after);
+    }
+
+    /**
+     * True when the floor is already in these bytes: an {@code ALOAD player,
+     * DCONST_0, PUTFIELD motionY:D} triple after the clamp branches' join label,
+     * behind an {@code ILOAD} of the hover flag and an {@code IFEQ} that jumps past
+     * the store.
+     *
+     * <p>
+     * The hover gate is part of the match on purpose: a bare store with no gate is a
+     * stale half-patch, not the finished form, and must not report {@link
+     * State#ALREADY_PATCHED}. This is what makes a second pass idempotent — the edit
+     * adds instructions but changes no constant, so the clamp site is still found and
+     * only this check stops the floor being injected twice.
+     */
+    static boolean hasFloor(MethodNode method, LabelNode join, FieldInsnNode motion) {
+        int joinIndex = method.instructions.indexOf(join);
+        for (AbstractInsnNode insn = join.getNext(); insn != null; insn = insn.getNext()) {
+            if (insn.getOpcode() != Opcodes.DCONST_0) {
+                continue;
+            }
+            AbstractInsnNode after = nextReal(insn.getNext());
+            if (!(after instanceof FieldInsnNode) || after.getOpcode() != Opcodes.PUTFIELD) {
+                continue;
+            }
+            if (!sameField((FieldInsnNode) after, motion)) {
+                continue;
+            }
+            AbstractInsnNode load = previousReal(insn);
+            if (load == null || load.getOpcode() != Opcodes.ALOAD) {
+                continue;
+            }
+            int storeIndex = method.instructions.indexOf(after);
+            for (AbstractInsnNode gate = insn; gate != null; gate = gate.getPrevious()) {
+                int gateIndex = method.instructions.indexOf(gate);
+                if (gateIndex <= joinIndex) {
+                    break;
+                }
+                if (gate.getOpcode() != Opcodes.IFEQ) {
+                    continue;
+                }
+                if (method.instructions.indexOf(((JumpInsnNode) gate).label) <= storeIndex) {
+                    continue;
+                }
+                AbstractInsnNode flag = previousReal(gate);
+                if (flag != null && flag.getOpcode() == Opcodes.ILOAD) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Insert the shift+space floor at the end of the hover block:
+     *
+     * <pre>
+     * if (hover &amp;&amp; isSneakKeyDown(player) &amp;&amp; isJumpKeyDown(player)) {
+     *     player.motionY = 0.0d;
+     * }
+     * </pre>
+     *
+     * <p>
+     * Inserted right after the clamp branches' join label and before the next test in
+     * the method (the {@code capabilities.isFlying} check at offset 475). That label
+     * is also where {@code if (hover)} jumps when hover mode is off, so the block
+     * repeats the hover test as its first instruction and is skipped whole with hover
+     * off. Its own join is a new label carrying one {@code F_SAME} frame: no local is
+     * added and the stack is empty on every path into it, so no existing frame
+     * changes and {@code COMPUTE_MAXS} is still enough.
+     */
+    private static void placeFloor(MethodNode method, ClampSite jumpSite, ClampSite sneakSite, HoldAnchor anchor) {
+        LabelNode end = new LabelNode();
+        InsnList floor = new InsnList();
+        floor.add(new VarInsnNode(Opcodes.ILOAD, anchor.hover.hoverLocal));
+        floor.add(new JumpInsnNode(Opcodes.IFEQ, end));
+        floor.add(keyboardPush(sneakSite));
+        floor.add(new VarInsnNode(Opcodes.ALOAD, sneakSite.playerLocal));
+        floor.add(copyCall(sneakSite.jumpCall));
+        floor.add(new JumpInsnNode(Opcodes.IFEQ, end));
+        floor.add(keyboardPush(sneakSite));
+        floor.add(new VarInsnNode(Opcodes.ALOAD, jumpSite.playerLocal));
+        floor.add(copyCall(jumpSite.jumpCall));
+        floor.add(new JumpInsnNode(Opcodes.IFEQ, end));
+        floor.add(new VarInsnNode(Opcodes.ALOAD, jumpSite.playerLocal));
+        floor.add(new InsnNode(Opcodes.DCONST_0));
+        floor.add(new FieldInsnNode(Opcodes.PUTFIELD, anchor.motion.owner, anchor.motion.name, anchor.motion.desc));
+        floor.add(end);
+        floor.add(new FrameNode(Opcodes.F_SAME, 0, null, 0, null));
+        method.instructions.insertBefore(anchor.after, floor);
+    }
+
+    /** The {@code GETSTATIC keyboard; POP} the method's own key guards use. */
+    private static InsnList keyboardPush(ClampSite site) {
+        InsnList push = new InsnList();
+        push.add(new FieldInsnNode(Opcodes.GETSTATIC, site.keyboard.owner, site.keyboard.name, site.keyboard.desc));
+        push.add(new InsnNode(Opcodes.POP));
+        return push;
+    }
+
+    /** A copy of the method's own key query, opcode, owner, name and descriptor intact. */
+    private static MethodInsnNode copyCall(MethodInsnNode call) {
+        return new MethodInsnNode(call.getOpcode(), call.owner, call.name, call.desc, call.itf);
+    }
+
+    /** Same owner, same name, same descriptor — the same field, without guessing its name. */
+    private static boolean sameField(FieldInsnNode a, FieldInsnNode b) {
+        return a.owner.equals(b.owner) && a.name.equals(b.name) && a.desc.equals(b.desc);
     }
 
     /**
