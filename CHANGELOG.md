@@ -9,6 +9,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/) and this 
 - **pickrank**: a player who is not an operator can no longer pick or keep the Novice tag; an operator can pick any rank /pickrank can set
 - **flight**: the shift + space hold now zeroes the tick's vertical motion instead of writing a clamp target, at the end of the hover block and only while hover mode is on — for the IC2 Quantum Chestplate and for GraviSuite's Advanced Jetpack and Advanced Nano alike. With hover off, plain jetpack flight and crouch jumps are untouched; with hover on, a crouch jump holds instead of hopping. The old edit could only cap an upward motion, so the leftover pull could still sink the player: the pull is the full 0.08 in every patched dimension, so this was the same everywhere, and Jupiter — a GalaxySpace planet whose provider declares 0.0f — is simply where it was reported. Also fixed: the boot self test compared the Moon's pull with a 1e-9 window and logged FAIL on a correct build; it now uses 1e-6, and the line says two planets (Jupiter and the Moon).
 
+## [1.13.0] - 2026-12-13
+
+### Features
+- add operator-only /resetendfight HEE dragon reset (#31) ([`667db9a`](https://github.com/koreaeatsrice/patchee/commit/667db9aa632c3b2b844758d486567d0f1b6a5c0e))
+
+### Bug Fixes
+- **flight**: hold altitude with a hover-gated zero floor (#35) ([`dfa88bc`](https://github.com/koreaeatsrice/patchee/commit/dfa88bc933595fcadf0fee02b04cd354f0c9d8db))
+- **pickrank**: stop non-operators picking or keeping the Novice tag (#32) ([`7b4e8fe`](https://github.com/koreaeatsrice/patchee/commit/7b4e8fe91eea3c10dabed56056b429e2094d482c))
+
+### Maintenance & CI
+- attest the jar and deploy to SPT and GTNH (#34) ([`4c34ce3`](https://github.com/koreaeatsrice/patchee/commit/4c34ce3316cf0dd150d90c727d4d10f0060bad66))
+
+### Contributors
+
+- @koreaeatsrice
+
+**Full changelog**: https://github.com/koreaeatsrice/patchee/compare/v1.12.1...v1.13.0
+
 ## [1.12.1] - 2026-12-12
 
 ### Features
