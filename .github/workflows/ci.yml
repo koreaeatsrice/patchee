@@ -164,6 +164,12 @@ jobs:
         working-directory: .github/scripts
         run: python3 -m unittest -v test_release
 
+      # Locks the notify quoting in deploy-spt.yml and release.yml. The old shape
+      # sent one raw argument over ssh, which the remote shell word-split.
+      - name: Run notify-quoting tests
+        working-directory: .github/scripts
+        run: python3 -m unittest -v test_notify_quoting
+
   # A signed statement that this jar was built from this repository at this commit, by
   # this workflow. Anyone can check it later with `gh attestation verify <jar> -R
   # koreaeatsrice/patchee`. actions/attest replaces actions/attest-build-provenance,
