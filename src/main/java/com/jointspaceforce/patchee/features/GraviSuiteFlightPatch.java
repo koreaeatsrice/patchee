@@ -162,9 +162,10 @@ import org.objectweb.asm.tree.VarInsnNode;
  * other shape is refused with a reason and the class is handed back untouched.
  *
  * <p>
- * A <i>missing</i> sneak clamp is not a refusal. The shift+space hold is anchored
- * inside the sneak-taken block, so when the hold switch is on and that site is
- * absent the hold cannot be placed: it is skipped with a reason while the ground
+ * A <i>missing</i> sneak clamp is not a refusal, but it does cost the floor. The
+ * sneak site is what anchors it — the floor goes on the join label of the clamp
+ * chain that starts at that store — so when the hold switch is on and that site is
+ * absent the floor cannot be placed: it is skipped with a reason while the ground
  * guard, if requested, still applies, which makes the result
  * {@link State#PARTIAL}. With the hold switch off the missing site is irrelevant:
  * the guard alone still applies and there is no PARTIAL. With nothing left to
