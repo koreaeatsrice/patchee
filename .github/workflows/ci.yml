@@ -170,6 +170,12 @@ jobs:
         working-directory: .github/scripts
         run: python3 -m unittest -v test_notify_quoting
 
+      # Locks the mod-loader line the SPT probe greps for. It drifted once to a
+      # line Forge never writes, so a good boot looked like a bad one.
+      - name: Run SPT probe tests
+        working-directory: .github/scripts
+        run: python3 -m unittest -v test_spt_probe
+
   # A signed statement that this jar was built from this repository at this commit, by
   # this workflow. Anyone can check it later with `gh attestation verify <jar> -R
   # koreaeatsrice/patchee`. actions/attest replaces actions/attest-build-provenance,
