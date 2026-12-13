@@ -7,15 +7,15 @@
 #   3. when nobody is playing: turns the mod's self-test on, restarts that one AMP
 #      instance, and waits up to PROBE_TIMEOUT seconds for "[SelfTest] result: ... 0 failed"
 #   4. when the self-test fails: puts the previous jar back, restarts, and waits for the
-#      previous jar to load again
+#      previous jar to come up again
 #
 # Exit codes: 0  dropped, restarted, self-test green
 #             10 dropped, restart skipped (players online, or the count could not be read)
 #             1  failed, rolled back; or the rollback itself failed
 #
 # Which log is which on a 1.7.10 server: logs/fml-server-latest.log is recreated each boot
-# and carries the mod loader lines ("Examining for coremod candidacy <jar>" and
-# "Examining file <jar> for potential mods"); logs/latest.log carries the
+# and carries the mod loader line, DEBUG level, "Examining file <jar> for potential mods"
+# (printed once for every jar in mods/); logs/latest.log carries the
 # player lines ("logged in with entity id", "lost connection: ") and "Done (". Neither one
 # has the other's lines, so each check reads the file that actually holds its line.
 #
@@ -180,12 +180,13 @@ rotate_log() {
   fi
 }
 
-# Waits for the new boot, then for the named jar to load in it. With a self-test it also
-# waits for a result line, and fails unless the result is "0 failed". An empty jar means
-# "no patchee expected": the check is then only that the server came back.
+# Waits for the new boot, then for the named jar to appear in it: the DEBUG line
+# "Examining file <jar> for potential mods" in logs/fml-server-latest.log. With a self-test
+# it also waits for a result line, and fails unless the result is "0 failed". An empty jar
+# means "no patchee expected": the check is then only that the server came back.
 probe() {
   local jar="$1" want_selftest="$2" waited=0 fresh=0 result
-  log "waiting for a new boot and $jar to load (up to ${PROBE_TIMEOUT}s, self-test=$want_selftest)"
+  log "waiting for a new boot and $jar to appear (up to ${PROBE_TIMEOUT}s, self-test=$want_selftest)"
   while [ "$waited" -lt "$PROBE_TIMEOUT" ]; do
     if [ "$fresh" = 0 ] && [ -f "$LOG" ]; then
       fresh=1
@@ -197,9 +198,9 @@ probe() {
           log "booted with no patchee jar"
           return 0
         fi
-      elif grep -qF -e "Examining file $jar for potential mods" -e "Examining for coremod candidacy $jar" "$LOG" 2>/dev/null; then
+      elif grep -qF "Examining file $jar for potential mods" "$LOG" 2>/dev/null; then
         if [ "$want_selftest" != "yes" ]; then
-          log "loaded: $jar appears in the mod loader lines"
+          log "loaded: found the DEBUG line \"Examining file $jar for potential mods\""
           return 0
         fi
         result=$(grep "\[SelfTest\] result:" "$LOG" 2>/dev/null | tail -1 || true)

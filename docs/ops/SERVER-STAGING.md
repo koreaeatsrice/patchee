@@ -59,7 +59,7 @@ Two live `.jar` files carry the same modid. That is not a clean state, and the i
 6. The server may keep running while the file is copied. The new jar loads on the next boot, and when that boot
    happens is the owner's decision, not this step's.
 7. After that boot, in `/AMP/Minecraft/logs/fml-server-latest.log`:
-   - require `Examining patchee-v1.10.5.jar to load`;
+   - require `Examining file patchee-v1.10.5.jar for potential mods`;
    - require no line containing `Duplicate mod found`;
    - check the mod list line reports `patchee(Patchee:v1.10.5)`;
    - require the two fixes to have armed, one line each:
@@ -68,7 +68,8 @@ Two live `.jar` files carry the same modid. That is not a clean state, and the i
      cannot tell "patched" from `WorldUtil has not loaded yet this boot`, which is what the feature prints when the
      class has not loaded this boot.
 
-`logs/latest.log` is day-rotated and may not carry these lines; `Examining ... to load` is an INFO line.
+`logs/latest.log` is day-rotated and may not carry these lines; `Examining file ... for potential mods` is a
+DEBUG line.
 
 ### Why exactly one jar
 
@@ -81,7 +82,8 @@ its list. Both Patchee jars report `0.0.0`, so the tie decided it. The boot on 3
 Duplicate mod found: com.jointspaceforce.patchee.asm.FMLPlugin, disabling 0.0.0 (/AMP/Minecraft/mods/patchee-v1.10.4.jar) in favor of 0.0.0 (/AMP/Minecraft/mods/patchee-v1.10.3.jar)
 ```
 
-and then `Examining patchee-v1.10.3.jar to load`. The earlier file name won and the newer jar was thrown away.
+and then `Examining file patchee-v1.10.3.jar for potential mods`. The earlier file name won and the newer jar
+was thrown away.
 
 ### Why the rename, and not a subfolder
 
