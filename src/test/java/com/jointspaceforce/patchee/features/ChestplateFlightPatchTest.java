@@ -52,7 +52,7 @@ import com.jointspaceforce.patchee.asm.ChestplateFlightTransformer;
  * <ul>
  * <li>the stock shape is patched: the jump clamp becomes
  * {@code +0.2875} and the descent is injected as {@code -0.2875} right after the stock
- * sneak store, the shift+space branch writes 0.0, the ground guard is at the top,
+ * sneak store, the shift+space branch writes the 0.08 pull, the ground guard is at the top,
  * and the no-input {@code -0.025f} sink is untouched;</li>
  * <li>rising and sinking are the same size, exactly, read back from the patched
  * bytes, and that size is the midpoint of the Advanced Nano's stock 0.2 and creative's 0.375
@@ -121,7 +121,9 @@ class ChestplateFlightPatchTest {
         // targets; the descent is an extra store after this one.
         assertEquals(1, count(method, Float.valueOf(-0.1f)), "the stock sneak literal must survive: " + clamps);
         assertEquals(1, count(method, Float.valueOf(-0.025f)), "the no-input hover clamp moved: " + clamps);
-        assertEquals(1, count(method, Float.valueOf(0.0f)), "the shift+space target is missing: " + clamps);
+        assertEquals(0.08f, holdStoredValue(method), "shift+space must write the pull: " + clamps);
+        assertEquals(1, count(method, Float.valueOf(0.08f)), "the shift+space target is missing: " + clamps);
+        assertEquals(0, count(method, Float.valueOf(0.0f)), "a 0.0 hold target is still in the bytes: " + clamps);
         assertEquals(0, count(method, Float.valueOf(0.6f)), "the old 0.6f hover clamp must be gone: " + clamps);
         assertEquals(
             1,
@@ -290,10 +292,8 @@ class ChestplateFlightPatchTest {
         assertEquals(0.2875f, ascent, "the Quantum rung");
         assertEquals(1, count(method, Float.valueOf(ascent)), "the lift did not fire: " + clamps);
         assertEquals(1, count(method, Float.valueOf(-ascent)), "the sink did not fire: " + clamps);
-        assertEquals(
-            2,
-            count(method, Float.valueOf(0.0f)),
-            "Hodgepodge's 0.0 default and our 0.0 hold target must both be there: " + clamps);
+        assertEquals(1, count(method, Float.valueOf(0.0f)), "Hodgepodge's 0.0 default must stay: " + clamps);
+        assertEquals(0.08f, holdStoredValue(method), "the hold must write the pull, not 0.0f: " + clamps);
         assertEquals(0, count(method, Float.valueOf(-0.025f)), "the -0.025 clamp came back: " + clamps);
         // the stock -0.1f is kept on purpose; the descent is a second store after it
         assertEquals(1, count(method, Float.valueOf(-0.1f)), "the stock sneak clamp must survive: " + clamps);
@@ -308,7 +308,8 @@ class ChestplateFlightPatchTest {
         MethodNode method = method(patched);
         assertEquals(1, count(method, Float.valueOf(-0.025f)), "Hodgepodge's -0.025f target is gone");
         assertEquals(1, count(method, Float.valueOf(ChestplateFlight.hoverAscentTarget())), "the lift is missing");
-        assertEquals(1, count(method, Float.valueOf(0.0f)), "the hold target is missing");
+        assertEquals(1, count(method, Float.valueOf(0.08f)), "the hold target is missing");
+        assertEquals(0.08f, holdStoredValue(method), "the hold must write the pull");
     }
 
     // ---- the switches are independent --------------------------------------
@@ -332,7 +333,7 @@ class ChestplateFlightPatchTest {
             -0.2875f,
             injectedDescentValue(method),
             "the injected descent store must sit after the stock one: " + clamps);
-        assertFalse(floatConstants(method).contains(Float.valueOf(0.0f)), "the hold branch leaked in");
+        assertFalse(floatConstants(method).contains(Float.valueOf(0.08f)), "the hold branch leaked in");
     }
 
     @Test
@@ -370,7 +371,8 @@ class ChestplateFlightPatchTest {
             1,
             count(method, Float.valueOf(ChestplateFlight.hoverDescentTarget())),
             "sneak-only must sink at the same speed");
-        assertEquals(1, count(method, Float.valueOf(0.0f)), "sneak+jump must hold altitude");
+        assertEquals(1, count(method, Float.valueOf(0.08f)), "sneak+jump must hold altitude");
+        assertEquals(0.08f, holdStoredValue(method), "sneak+jump must write the pull");
     }
 
     @Test
@@ -406,7 +408,7 @@ class ChestplateFlightPatchTest {
             count(method, Float.valueOf(ChestplateFlight.hoverDescentTarget())),
             "a descent constant appeared from nowhere: " + clamps);
         assertEquals(1, count(method, Float.valueOf(0.1f)), "the stock jump clamp must stay: " + clamps);
-        assertEquals(1, count(method, Float.valueOf(0.0f)), "the hold branch must still go in: " + clamps);
+        assertEquals(1, count(method, Float.valueOf(0.08f)), "the hold branch must still go in: " + clamps);
         assertTrue(ChestplateFlightPatch.hasGuardHook(method), "the guard must still go in");
     }
 
@@ -446,7 +448,7 @@ class ChestplateFlightPatchTest {
             count(method(once), Float.valueOf(ChestplateFlight.hoverDescentTarget())),
             "the descent clamp was duplicated");
         assertEquals(1, guardHooks(method(once)), "the guard was duplicated");
-        assertEquals(1, count(method(once), Float.valueOf(0.0f)), "the hold store was duplicated");
+        assertEquals(1, count(method(once), Float.valueOf(0.08f)), "the hold store was duplicated");
     }
 
     @Test
@@ -463,7 +465,7 @@ class ChestplateFlightPatchTest {
         assertEquals(1, count(method, Float.valueOf(ChestplateFlight.hoverAscentTarget())));
         assertEquals(1, count(method, Float.valueOf(ChestplateFlight.hoverDescentTarget())));
         assertEquals(1, guardHooks(method));
-        assertEquals(1, count(method, Float.valueOf(0.0f)));
+        assertEquals(1, count(method, Float.valueOf(0.08f)));
     }
 
     // ---- refusal -----------------------------------------------------------
@@ -583,7 +585,7 @@ class ChestplateFlightPatchTest {
             MethodNode method = method(out);
             assertEquals(1, count(method, Float.valueOf(ChestplateFlight.hoverAscentTarget())));
             assertEquals(1, count(method, Float.valueOf(ChestplateFlight.hoverDescentTarget())));
-            assertEquals(1, count(method, Float.valueOf(0.0f)));
+            assertEquals(1, count(method, Float.valueOf(0.08f)));
             assertFalse(ChestplateFlightPatch.hasGuardHook(method));
         } finally {
             ChestplateFlightSettings.clearInjectedForTest();
@@ -663,9 +665,9 @@ class ChestplateFlightPatchTest {
         // (-,+) jump alone: the patched rise, or IC2's stock 0.1 with the fix off
         assertEquals(up, ChestplateFlight.hoverVerticalTarget(false, true, true));
         assertEquals(0.1f, ChestplateFlight.hoverVerticalTarget(false, true, false));
-        // (+,+) both keys: the target is 0.0 (an in-progress climb damps to it)
-        assertEquals(0.0f, ChestplateFlight.hoverVerticalTarget(true, true, true));
-        assertEquals(0.0f, ChestplateFlight.hoverVerticalTarget(true, true, false));
+        // (+,+) both keys: the target is the pull (0.08), so the tick nets zero
+        assertEquals(0.08f, ChestplateFlight.hoverVerticalTarget(true, true, true));
+        assertEquals(0.08f, ChestplateFlight.hoverVerticalTarget(true, true, false));
         // up and down must be the same size, and the two-key case must differ from jump alone
         assertEquals(
             0,
@@ -753,7 +755,8 @@ class ChestplateFlightPatchTest {
             Float.compare(jumpClampStoredValue(after), -injectedDescentValue(after)),
             "real bytes: rise and sink must be the same size");
         assertEquals(1, count(after, Float.valueOf(-0.025f)), "real bytes: the no-input hover clamp moved");
-        assertEquals(1, count(after, Float.valueOf(0.0f)), "real bytes: no shift+space target");
+        assertEquals(1, count(after, Float.valueOf(0.08f)), "real bytes: no shift+space target");
+        assertEquals(0.08f, holdStoredValue(after), "real bytes: the hold must write the pull");
         assertEquals(0, count(after, Float.valueOf(0.6f)), "real bytes: a 0.6f hover clamp was written");
         assertEquals(
             1,
@@ -926,14 +929,14 @@ class ChestplateFlightPatchTest {
         return out;
     }
 
-    /** Index of the injected {@code 0.0f -> FSTORE} pair, or -1. */
+    /** Index of the injected {@code 0.08f -> FSTORE} pair, or -1. */
     private static int holdTargetIndex(List<AbstractInsnNode> insns) {
         for (int i = 0; i + 1 < insns.size(); i++) {
             AbstractInsnNode insn = insns.get(i);
             if (!(insn instanceof LdcInsnNode) || !(((LdcInsnNode) insn).cst instanceof Float)) {
                 continue;
             }
-            if (((Float) ((LdcInsnNode) insn).cst).floatValue() != 0.0f) {
+            if (((Float) ((LdcInsnNode) insn).cst).floatValue() != ChestplateFlightPatch.HOLD_ALTITUDE_TARGET) {
                 continue;
             }
             if (insns.get(i + 1)
@@ -942,6 +945,14 @@ class ChestplateFlightPatchTest {
             }
         }
         return -1;
+    }
+
+    /** The float stored at the injected hold site, read back from the patched bytes. */
+    private static float holdStoredValue(MethodNode method) {
+        List<AbstractInsnNode> insns = realInsns(method);
+        int index = holdTargetIndex(insns);
+        assertTrue(index >= 0, "no shift+space hold store in these bytes");
+        return ((Float) ((LdcInsnNode) insns.get(index)).cst).floatValue();
     }
 
     private static int count(MethodNode method, Float value) {

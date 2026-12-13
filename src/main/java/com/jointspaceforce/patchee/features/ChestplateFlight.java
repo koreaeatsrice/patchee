@@ -35,12 +35,17 @@ package com.jointspaceforce.patchee.features;
  * number and a different axis. IC2's existing {@code oldMotionY} clamp still
  * restores a larger motion already in progress, which is what damps the lift
  * instead of cutting it dead.</li>
- * <li><b>Shift + space drifts upward.</b> The jump test runs after the sneak
- * test, so holding both keys gives the jump target and the player climbs. The
- * two-key case must win over the jump branch;
+ * <li><b>Shift + space holds altitude.</b> The jump test runs after the sneak
+ * test, so in stock IC2 holding both keys gives the jump target and the player
+ * climbs. The two-key case must win over the jump branch;
  * {@link #hoverVerticalTarget(boolean, boolean, boolean)} is the decision table,
- * and the bytecode patch gets the same result by writing 0.0 over the jump
- * target after the jump-only store (see {@code ChestplateFlightPatch}).</li>
+ * and the bytecode patch gets the same result by writing
+ * {@value #HOLD_ALTITUDE_TARGET} over the jump target after the jump-only store
+ * (see {@code ChestplateFlightPatch}). The target is the dimension's pull, not
+ * {@code 0.0}: the suit writes {@code motionY}, {@code moveEntityWithHeading}
+ * subtracts the pull and multiplies by {@code 0.98}, so {@code 0.0} would net
+ * {@code -0.08} a tick and sink, while the pull nets zero and holds — on every
+ * planet, Jupiter included.</li>
  * <li><b>Standing on the ground counts as flying.</b> The method ends by clearing
  * {@code fallDistance}, {@code field_70140_Q} and - through
  * {@code IC2.platform.resetPlayerInAirTime} - the server's
@@ -127,8 +132,20 @@ public final class ChestplateFlight {
     /** IC2's hover target with no key held ({@code ldc -0.025f}). */
     public static final float HOVER_DEFAULT_TARGET = -0.025f;
 
-    /** Shift + space: the vertical target is 0.0; a climb already in progress damps to it. */
-    public static final float HOLD_ALTITUDE_TARGET = 0.0f;
+    /**
+     * The shift + space hold target: the dimension's own pull,
+     * {@value FlightGravity#STOCK_GRAVITY}, not {@code 0.0}.
+     *
+     * <p>
+     * One tick writes {@code motionY}, moves the player by it, subtracts the pull
+     * and multiplies by {@code 0.98}. A {@code 0.0} target would net
+     * {@code -0.08} every tick and sink; writing the pull nets
+     * {@code 0.08 - 0.08 = 0.0} and holds altitude in every dimension. On
+     * GalaxySpace's Jupiter the provider declares {@code 0.0f}, and Galacticraft's
+     * guard serves it the full {@value FlightGravity#STOCK_GRAVITY}, so the same
+     * value holds there too.
+     */
+    public static final float HOLD_ALTITUDE_TARGET = (float) FlightGravity.STOCK_GRAVITY;
 
     private static volatile boolean liftPatched;
     private static volatile boolean holdPatched;
@@ -163,13 +180,13 @@ public final class ChestplateFlight {
      *  yes    no       off        -0.1    (IC2's stock sneak sink)
      *  no     yes      on         +0.2875 (hoverAscentTarget: Quantum climb, the midpoint of 0.2 and 0.375)
      *  no     yes      off        0.1     (IC2's stock hover climb)
-     *  yes    yes      either     0.0     (hold: target 0.0, an in-progress climb damps to it)
+     *  yes    yes      either     0.08    (hold: write the pull, so the tick nets zero)
      * </pre>
      *
      * The two-key case is decided first in this table because it must win over the
      * jump branch. The shipped patch reaches the same result bytecode-side by
-     * overwriting the jump target with 0.0 after the jump-only store; no
-     * instructions are reordered.
+     * overwriting the jump target with {@value #HOLD_ALTITUDE_TARGET} after the
+     * jump-only store; no instructions are reordered.
      *
      * @param sneak       sneak key held
      * @param jump        jump key held

@@ -50,7 +50,7 @@ import org.objectweb.asm.tree.VarInsnNode;
  * <li>the Advanced Nano is the lowest rung of the flight ladder, so there is
  * <b>no</b> vertical rewrite: the stock {@code 0.2d} climb and {@code -0.2d} sink
  * are left exactly where GraviSuite puts them;</li>
- * <li>the full apply writes the shift+space hold (one {@code 0.0d} store right
+ * <li>the full apply writes the shift+space hold (one {@code 0.08d} store right
  * after the stock sneak store) and the ground guard at the top, and nothing
  * else — two sites, no lift;</li>
  * <li>the stock {@code -0.2d} literal survives, because Gravitation-Suite-Neo
@@ -121,6 +121,7 @@ class GraviSuiteFlightPatchTest {
             "the 0.6 ceiling must survive exactly once: " + doubleConstants(method));
         assertEquals(1, count(method, 2.0d), "the boost key's 2.0 must survive: " + doubleConstants(method));
         assertEquals(1, holdStores(method), "the shift+space target is missing: " + doubleConstants(method));
+        assertEquals(0.08d, holdStoredValue(method), 0.0d, "shift+space must write the pull");
         assertTrue(GraviSuiteFlightPatch.hasGuardHook(method), "the ground guard was not injected");
     }
 
@@ -338,6 +339,7 @@ class GraviSuiteFlightPatchTest {
             count(method, GraviSuiteFlightPatch.ASCENT_CEILING_CONSTANT),
             "the ceiling is the only 0.6 double without the lift");
         assertEquals(1, holdStores(method));
+        assertEquals(0.08d, holdStoredValue(method), 0.0d, "shift+space must write the pull");
     }
 
     @Test
@@ -364,6 +366,7 @@ class GraviSuiteFlightPatchTest {
         assertEquals(1, count(method, 0.2d), "jump alone must stay at GraviSuite's stock 0.2d");
         assertEquals(1, count(method, -0.2d), "sneak alone must stay at GraviSuite's stock -0.2d");
         assertEquals(1, holdStores(method), "sneak+jump must hold altitude");
+        assertEquals(0.08d, holdStoredValue(method), 0.0d, "sneak+jump must write the pull");
         assertFalse(GraviSuiteFlightPatch.hasGuardHook(method), "the guard was not requested");
     }
 
@@ -724,6 +727,7 @@ class GraviSuiteFlightPatchTest {
             "real bytes: the 0.6 ceiling must survive exactly once");
         assertEquals(1, count(after, 2.0d), "real bytes: the boost 2.0 must survive");
         assertEquals(1, holdStores(after), "real bytes: no shift+space target");
+        assertEquals(0.08d, holdStoredValue(after), 0.0d, "real bytes: the hold must write the pull");
         assertTrue(GraviSuiteFlightPatch.hasGuardHook(after), "real bytes: no ground guard");
         assertTrue(otherMethodsUnchanged(real, result.bytes()), "real bytes: another method changed");
 
@@ -845,7 +849,7 @@ class GraviSuiteFlightPatchTest {
         return (MethodInsnNode) call;
     }
 
-    /** How many {@code 0.0d -> DSTORE} pairs the method holds: the hold branch. */
+    /** How many {@code 0.08d -> DSTORE} pairs the method holds: the hold branch. */
     private static int holdStores(MethodNode method) {
         int n = 0;
         for (AbstractInsnNode insn : method.instructions.toArray()) {
@@ -864,6 +868,23 @@ class GraviSuiteFlightPatchTest {
             }
         }
         return n;
+    }
+
+    /** The double stored at the injected hold site, read back from the patched bytes. */
+    private static double holdStoredValue(MethodNode method) {
+        for (AbstractInsnNode insn : method.instructions.toArray()) {
+            if (!(insn instanceof LdcInsnNode) || !(((LdcInsnNode) insn).cst instanceof Double)) {
+                continue;
+            }
+            if (((Double) ((LdcInsnNode) insn).cst).doubleValue() != GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET) {
+                continue;
+            }
+            AbstractInsnNode next = nextReal(insn.getNext());
+            if (next != null && next.getOpcode() == Opcodes.DSTORE) {
+                return ((Double) ((LdcInsnNode) insn).cst).doubleValue();
+            }
+        }
+        throw new AssertionError("no shift+space hold store in these bytes");
     }
 
     /** The double stored at the jump clamp site: {@code isJumpKeyDown -> IFEQ -> LDC2_W -> DSTORE}. */

@@ -36,6 +36,7 @@ import com.jointspaceforce.patchee.core.Toggles;
 import com.jointspaceforce.patchee.core.reflect.Reflective;
 import com.jointspaceforce.patchee.features.ArcticFurBreakFeature;
 import com.jointspaceforce.patchee.features.AuroraBreakFeature;
+import com.jointspaceforce.patchee.features.ChestplateFlight;
 import com.jointspaceforce.patchee.features.DollyFeature;
 import com.jointspaceforce.patchee.features.EndFightReset;
 import com.jointspaceforce.patchee.features.EndFightResetFeature;
@@ -44,9 +45,11 @@ import com.jointspaceforce.patchee.features.FinalCastleBreak;
 import com.jointspaceforce.patchee.features.FinalCastleBreakFeature;
 import com.jointspaceforce.patchee.features.FishTrapMovesFeature;
 import com.jointspaceforce.patchee.features.FishTrapShiftClick;
+import com.jointspaceforce.patchee.features.FlightGravity;
 import com.jointspaceforce.patchee.features.FlintBlockCompressorRecipeFeature;
 import com.jointspaceforce.patchee.features.GlassBreak;
 import com.jointspaceforce.patchee.features.GlassBreakFeature;
+import com.jointspaceforce.patchee.features.GraviSuiteFlightPatch;
 import com.jointspaceforce.patchee.features.GreenscreenHammerFeature;
 import com.jointspaceforce.patchee.features.GtppFishTrapFeature;
 import com.jointspaceforce.patchee.features.PickRank;
@@ -162,6 +165,7 @@ public final class SelfTest {
         checkPickRank(toggles);
         checkEndFightReset(toggles);
         checkPrimordialPearlSeedRecipe(toggles);
+        checkFlightHoldAltitude();
 
         Patchee.LOG.info("[SelfTest] result: {} passed, {} failed", passed, failed);
     }
@@ -1390,5 +1394,40 @@ public final class SelfTest {
             return;
         }
         check(line.replaceFirst("^(PASS|FAIL)\\s+", ""), line.startsWith("PASS"));
+    }
+
+    // ---- 15. Flight hold altitude (FlightGravity / ChestplateFlight) ------
+
+    /**
+     * The flight hold rule: shift + space must write the dimension's own pull, not
+     * {@code 0.0}, or the tick nets {@code -0.08} and sinks. Both chestplates must
+     * read that target from the same constant, and Galacticraft's guard must give a
+     * provider declaring {@code 0.0f} the full {@code 0.08} pull (GalaxySpace's
+     * Jupiter), the Moon's {@code 0.062f} its {@code 0.018}.
+     *
+     * <p>
+     * The Galacticraft rewrite itself is a class-load edit, so the last line only
+     * reports whether it was applied or refused this boot, the same two flags the
+     * boot line reads.
+     */
+    private void checkFlightHoldAltitude() {
+        check(
+            "flight hold target is the pull: chestplate "
+                + ChestplateFlight.hoverVerticalTarget(true, true, true)
+                + ", gravisuite "
+                + GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET,
+            ChestplateFlight.hoverVerticalTarget(true, true, true) == (float) FlightGravity.HOLD_TARGET
+                && GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET == FlightGravity.HOLD_TARGET);
+        check(
+            "flight pull: jupiter (0.0f) -> "
+                + FlightGravity.effectivePullFor(0.0f)
+                + ", moon (0.062f) -> "
+                + FlightGravity.effectivePullFor(0.062f),
+            Math.abs(FlightGravity.effectivePullFor(0.0f) - 0.08d) < 1.0e-9
+                && Math.abs(FlightGravity.effectivePullFor(0.062f) - 0.018d) < 1.0e-9);
+        Patchee.LOG.info(
+            "[SelfTest] flight gravity cancel: patched {}, refused {}",
+            FlightGravity.patched(),
+            FlightGravity.refused());
     }
 }

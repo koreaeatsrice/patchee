@@ -83,8 +83,8 @@ import org.objectweb.asm.tree.VarInsnNode;
  * because the shift+space hold is anchored inside the sneak-taken block. The
  * value filter tells them apart: the jump site accepts only the stock
  * {@value #HOVER_JUMP_CLAMP}, the sneak site only the stock {@value #SNEAK_CLAMP}.
- * The hold branch's own {@code 0.0d} store has the same shape as a jump site, so
- * it is excluded by value.
+ * The hold branch's own {@value #HOLD_ALTITUDE_TARGET} store is neither value, so
+ * it is excluded.
  *
  * <p>
  * <b>2. Hold.</b> Because sneak is tested after jump, holding both keys gives the
@@ -94,14 +94,17 @@ import org.objectweb.asm.tree.VarInsnNode;
  *
  * <pre>
  * v = -0.2d; // stock, untouched
- * if (isJumpKeyDown(player)) v = 0.0d; // &lt;- inserted last, so it wins
+ * if (isJumpKeyDown(player)) v = 0.08d; // &lt;- inserted last, so it wins
  * </pre>
  *
- * Sneak alone keeps the stock sink, sneak + jump overrides it to {@code 0.0d},
- * and the clamp then targets level flight. GraviSuite still restores a larger
- * previous motion, so a climb already in progress is damped to a stop over a few
- * ticks, not cut dead. The keyboard field and the player local are copied from
- * the method's own instructions — no name is guessed. The branch adds no
+ * Sneak alone keeps the stock sink, sneak + jump overrides it with
+ * {@value #HOLD_ALTITUDE_TARGET}, and the clamp then targets level flight: the
+ * suit writes {@code motionY}, {@code moveEntityWithHeading} subtracts the pull
+ * and multiplies by {@code 0.98}, so {@code 0.08 - 0.08} nets zero, while a
+ * {@code 0.0} target would net {@code -0.08} a tick and sink. GraviSuite still
+ * restores a larger previous motion, so a climb already in progress is damped to
+ * a stop over a few ticks, not cut dead. The keyboard field and the player local
+ * are copied from the method's own instructions — no name is guessed. The branch adds no
  * {@code GOTO}, no new label and no new frame: its {@code IFEQ} jumps to the
  * sneak branch's own join label, which already carries a frame. Sitting after
  * the store also keeps the sneak-clamp shape intact, so a second pass still finds
@@ -240,8 +243,19 @@ public final class GraviSuiteFlightPatch {
      */
     public static final double SNEAK_CLAMP = -0.2d;
 
-    /** The vertical target for shift + space: hold altitude, no drift either way. */
-    public static final double HOLD_ALTITUDE_TARGET = 0.0d;
+    /**
+     * The shift + space hold target: {@value FlightGravity#STOCK_GRAVITY}, the
+     * dimension's own pull, not {@code 0.0}.
+     *
+     * <p>
+     * One tick writes {@code motionY}, moves the player by it, subtracts the pull
+     * and multiplies by {@code 0.98}. A {@code 0.0} target would net
+     * {@code -0.08} every tick and sink; writing the pull nets
+     * {@code 0.08 - 0.08 = 0.0} and holds altitude in every dimension. On
+     * GalaxySpace's Jupiter the provider declares {@code 0.0f}, and Galacticraft's
+     * guard serves it the full pull, so the same value holds there.
+     */
+    public static final double HOLD_ALTITUDE_TARGET = FlightGravity.STOCK_GRAVITY;
 
     /** How many hover-clamp sites a healthy class has. */
     public static final int SITE_COUNT = 1;
@@ -712,7 +726,7 @@ public final class GraviSuiteFlightPatch {
 
     /**
      * True when the shift+space overwrite is already in the sneak-taken block: a
-     * {@code 0.0d} store to the clamp local sitting after the sneak-only store,
+     * {@value #HOLD_ALTITUDE_TARGET} store to the clamp local sitting after the sneak-only store,
      * before the sneak branch's join label.
      */
     static boolean hasHoldBranch(MethodNode method, ClampSite sneak) {
@@ -745,7 +759,7 @@ public final class GraviSuiteFlightPatch {
      *
      * <pre>
      * v = -0.2d; // stock, untouched
-     * if (isJumpKeyDown(player)) v = 0.0d; // hold, so it wins
+     * if (isJumpKeyDown(player)) v = 0.08d; // hold, so it wins
      * </pre>
      *
      * <p>
@@ -779,7 +793,7 @@ public final class GraviSuiteFlightPatch {
      *
      * <pre>
      * v = -0.2d; // stock, untouched
-     * if (isJumpKeyDown(player)) v = 0.0d; // &lt;- appended, so it wins
+     * if (isJumpKeyDown(player)) v = 0.08d; // &lt;- appended, so it wins
      * </pre>
      *
      * The {@code IFEQ} jumps to the sneak branch's own join label, so no

@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/) and this 
 
 ### Bug Fixes
 - **pickrank**: a player who is not an operator can no longer pick or keep the Novice tag; an operator can pick any rank /pickrank can set
+- **flight**: hold altitude now writes the pull (0.08) instead of 0.0, so shift+space holds on every planet including GalaxySpace's Jupiter (whose provider declares 0.0f gravity)
 
 ## [1.12.1] - 2026-12-12
 
