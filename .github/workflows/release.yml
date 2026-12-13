@@ -185,6 +185,8 @@ jobs:
     concurrency:
       group: gtnh-production-drop
       cancel-in-progress: false
+    permissions:
+      contents: read
     env:
       GTNH_INSTANCE: ${{ vars.GTNH_INSTANCE || 'GTNH' }}
       GTNH_HOST: ${{ vars.GTNH_HOST || '46.4.120.77' }}
@@ -242,14 +244,17 @@ jobs:
           ssh gtnh-drop bash -s -- "$GTNH_INSTANCE" "$JAR" "$sha" "$REMOTE_TMP/patchee.jar" <<'REMOTE'
           set -euo pipefail
           inst="$1"; jar="$2"; want="$3"; src="$4"
-          mods="/home/amp/.ampdata/instances/$inst/Minecraft/mods"
+          base="/home/amp/.ampdata/instances/$inst/Minecraft"
+          mods="$base/mods"
           test -d "$mods" || { echo "::error::$mods is missing"; exit 1; }
           ts=$(date -u +%Y%m%dT%H%M%SZ)
-          # The copy is checked while it still has a temporary name, so a bad transfer can
-          # never overwrite or delete the jar that is already live, and a same-name re-run
-          # archives the old file instead of replacing it. The last move is inside one
-          # filesystem, so a boot in the middle can never read half a jar.
-          staged="$mods/.patchee-incoming-$ts.jar"
+          # Nothing may wait inside mods/: 1.7.10 loads any .jar it finds there, dot prefix
+          # or not, and two jars claiming the same mod id is the one thing that stops the
+          # server from starting. A stray from an interrupted earlier run is swept first.
+          rm -f "$mods"/.patchee-incoming-*.jar
+          stage="$base/.ci-staging"
+          install -d -o amp -g amp -m 755 "$stage"
+          staged="$stage/patchee-$ts.jar"
           install -o amp -g amp -m 644 "$src" "$staged"
           got=$(sha256sum "$staged" | cut -d' ' -f1)
           echo "remote $got  $jar"
@@ -258,16 +263,18 @@ jobs:
             echo "::error::sha256 mismatch on the copied file; the live jar was not touched"
             exit 1
           fi
+          # Archive before the swap. A boot in the gap runs without patchee, which is
+          # survivable; a boot with two patchee jars is not.
           if [ -e "$mods/$jar" ]; then
             mv "$mods/$jar" "$mods/$jar.bak-$ts"
             echo "archived the live jar with the same name"
           fi
-          mv "$staged" "$mods/$jar"
           for f in "$mods"/patchee-*.jar; do
             [ -e "$f" ] || continue
-            [ "$(basename "$f")" = "$jar" ] && continue
             mv "$f" "$f.bak-$ts"
           done
+          mv "$staged" "$mods/$jar"
+          rmdir "$stage" 2>/dev/null || true
           live=$(ls -1 "$mods"/patchee-*.jar 2>/dev/null | wc -l || true)
           if [ "$live" != "1" ]; then
             echo "::error::expected exactly one live patchee jar, found $live"

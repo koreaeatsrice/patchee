@@ -79,7 +79,7 @@ instance_state() {
     return
   fi
   col=$(printf '%s\n' "$out" | grep -m1 '│' | grep -m1 'Up' | awk -F'│' '
-    { for (i = 1; i <= NF; i++) { c = $i; gsub(/^[ \t]+|[ \t]+$/, "", c); if (c == "Up") { print i; exit } } }')
+    { for (i = 1; i <= NF; i++) { c = $i; gsub(/^[ \t]+|[ \t]+$/, "", c); if (c == "Up") { print i; exit } } }' || true)
   if [ -z "${col:-}" ]; then
     echo unknown
     return
@@ -108,7 +108,7 @@ instance_state() {
 # is the owner's convention and wins when it exists. Anything unprovable is "unknown", and
 # the caller then does not restart.
 player_count() {
-  local state helper count start joined left balance
+  local state helper count start joined left balance done_lines
   state=$(instance_state)
   case "$state" in
     down) echo 0; return ;;
@@ -134,12 +134,13 @@ player_count() {
     echo unknown
     return
   fi
-  if ! tail -n +"$start" "$VLOG" | grep -q "Done ("; then
+  joined=$(tail -n +"$start" "$VLOG" | grep -c 'logged in with entity id' || true)
+  left=$(tail -n +"$start" "$VLOG" | grep -c 'lost connection: ' || true)
+  done_lines=$(tail -n +"$start" "$VLOG" | grep -c 'Done (' || true)
+  if [ "${done_lines:-0}" -lt 1 ]; then
     echo unknown
     return
   fi
-  joined=$(tail -n +"$start" "$VLOG" | grep -c 'logged in with entity id' || true)
-  left=$(tail -n +"$start" "$VLOG" | grep -c 'lost connection: ' || true)
   balance=$(( ${joined:-0} - ${left:-0} ))
   if [ "$balance" -lt 0 ]; then
     # A failed login writes "lost connection" with no join. The balance then proves
@@ -280,7 +281,7 @@ if [ "$PLAYERS" != "0" ]; then
   exit 10
 fi
 
-SELFTEST="yes"
+GATE="ok"
 CHANGED_FLAG=0
 restore_flag() {
   if [ "$CHANGED_FLAG" = "1" ] && [ -f "$CFG.ci-bak" ]; then
@@ -298,30 +299,44 @@ if [ -f "$CFG" ]; then
     chown --reference="$CFG.ci-bak" "$CFG"
     log "self-test turned on for this boot; the old config is kept at patchee.cfg.ci-bak"
   fi
-  grep -qE '^[[:space:]]*B:runSelfTest=true' "$CFG" || SELFTEST="no"
+  grep -qE '^[[:space:]]*B:runSelfTest=true' "$CFG" || GATE="missing"
 else
-  SELFTEST="no"
-  log "no config/patchee.cfg; the self-test cannot run, so only the load is checked"
+  GATE="missing"
 fi
 
-rotate_log deploy
-PROBE_OK=1
-if restart_instance; then
-  if probe "$JAR_NAME" "$SELFTEST"; then PROBE_OK=0; fi
+DEPLOY_OK=0
+if [ "$GATE" != "ok" ]; then
+  # The self-test is the gate, so a jar that can only be copied is not accepted. This is a
+  # test instance: failing and rolling back is cheap, and a green run has to mean the
+  # patches ran, not that a file has the right name.
+  echo "ERROR: the self-test cannot be enabled on $INSTANCE: config/patchee.cfg is missing or has no B:runSelfTest line"
 else
-  echo "ERROR: the restart command failed for $INSTANCE"
+  rotate_log deploy
+  if restart_instance; then
+    if probe "$JAR_NAME" "yes"; then DEPLOY_OK=1; fi
+  else
+    echo "ERROR: the restart command failed for $INSTANCE"
+  fi
 fi
-if [ "$PROBE_OK" = 0 ]; then
-  log "deploy green: $JAR_NAME is live on $INSTANCE"
+if [ "$DEPLOY_OK" = 1 ]; then
+  log "deploy green: $JAR_NAME is live on $INSTANCE and the self-test passed"
   exit 0
 fi
 
 # --- 4. roll back ----------------------------------------------------------------
 echo "ROLLBACK: $JAR_NAME failed its probe; restoring the previous jar"
-if [ "$(player_count)" != "0" ]; then
-  log "someone joined while the failed jar was live; not restarting"
-  exit 1
-fi
+NOW=$(player_count)
+case "$NOW" in
+  0) ;;
+  unknown)
+    log "the player count cannot be read now (log rotated or unreadable); not restarting to roll back"
+    exit 1
+    ;;
+  *)
+    log "$NOW player(s) joined while the failed jar was live; not restarting to roll back"
+    exit 1
+    ;;
+esac
 mv "$MODS/$JAR_NAME" "$MODS/$JAR_NAME.failed-$STAMP"
 RESTORED=""
 if [ -n "${PREV:-}" ] && [ -e "$MODS/$PREV.bak-$STAMP" ]; then

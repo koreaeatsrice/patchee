@@ -25,7 +25,9 @@ release dispatch -> release.yml (notes, tag, jar, attest, draft release, GTNH dr
    starts: it builds the jar, copies it into the test server's `mods/` folder, and - only
    when no player is connected - restarts that one server and waits for the mod's own
    `[SelfTest] result: ... 0 failed` line. A failed self-test puts the previous jar back
-   and restarts again.
+   and restarts again. When a player is connected the jar is left in place and the run
+   still goes green, so a green run there means "dropped", not "tested"; the self-test runs
+   at the next restart. When the self-test cannot be turned on at all, the run fails.
 5. Releases are a manual dispatch of `release.yml`. It bumps, tags, builds, attests the
    released jar, opens a draft GitHub release, and then the `deploy-prod-drop` job copies
    the tagged jar into GTNH's `mods/` folder. That job sits behind the `production-drop`

@@ -65,13 +65,14 @@ in [RELEASING.md](RELEASING.md). The one thing to remember here: `publish` uses 
 publish anything. After the draft release is created, `publish` also attests the released jar with
 `actions/attest`.
 
-`deploy-prod-drop` copies the tagged jar into GTNH's `mods/` folder. The copy lands under a temporary name, its
-sha256 is compared with the release asset there, and only then is the older live jar renamed to `.bak-<UTC stamp>`
-and the checked file moved into place, so a bad transfer cannot overwrite or remove the jar that is live. It does
-not restart GTNH and it does not touch a player; the owner's AMP schedule owns the restart, and the new jar loads
-at the next boot. The job runs under the `production-drop` environment: add required reviewers for that
-environment in Settings -> Environments and the job waits for one of them before it copies anything. On a public
-repository environments are free. Until reviewers are added, the job runs unattended.
+`deploy-prod-drop` copies the tagged jar into GTNH's `mods/` folder. The copy is written to `.ci-staging/` next to
+`mods/`, never inside it, because 1.7.10 loads any jar it finds in `mods/` and two jars with the same mod id stop
+the server from starting. Its sha256 is compared with the release asset there, then the older live jar is renamed to
+`.bak-<UTC stamp>` and the checked file is moved into `mods/` in one rename. It does not restart GTNH and it does
+not touch a player; the owner's AMP schedule owns the restart, and the new jar loads at the next boot. The job runs
+under the `production-drop` environment with `contents: read` only: add required reviewers for that environment in
+Settings -> Environments and the job waits for one of them before it copies anything. On a public repository
+environments are free. Until reviewers are added, the job runs unattended.
 
 It needs the deploy key `SPT_SSH_KEY`, or `GTNH_SSH_KEY` if that is set instead, and the variables `GTNH_INSTANCE`,
 `GTNH_HOST` and `GTNH_PORT` override their defaults (`GTNH`, `46.4.120.77`, `2222`).
@@ -90,7 +91,8 @@ and then:
 2. with zero players it turns `B:runSelfTest=true` on for the coming boot, moves the per-boot loader log aside,
    restarts the instance with `ampinstmgr -r`, and waits up to 300 seconds for the recreated log to name the jar
    and print `[SelfTest] result: ... 0 failed`. Because the log is recreated, a line from an earlier boot cannot
-   pass the check. The config flag is put back afterwards.
+   pass the check. The config flag is put back afterwards. When the flag cannot be turned on at all, the run fails
+   and rolls back instead of passing on a copy: the self-test is the gate, so a green run means the patches ran.
 3. on a failed probe it renames the new jar to `.failed-<UTC stamp>`, puts the previous jar back, restarts and
    waits for that jar to load. If someone joined while the failed jar was live, it stops before the restart
    instead and leaves the rollback to a person.
@@ -99,7 +101,8 @@ and then:
 
 Two honest limits: the count is `unknown` whenever `latest.log` no longer holds the `Starting minecraft server`
 line for this boot, which happens once the log rotates, and a stopped instance is treated as empty and is started
-by the restart. `.bak-<stamp>` and `.failed-<stamp>` files accumulate in `mods/` and are pruned by hand.
+by the restart. `mods/` keeps every `.bak-<stamp>` and `.failed-<stamp>`, and `logs/` keeps every
+`fml-server-latest.log.prev-<stamp>-<label>`, and both are pruned by hand.
 
 The script that does the work on the box is `.github/scripts/spt-deploy.sh`; the log of every run is uploaded as
 the `spt-deploy-log` artifact. The instance is the variable `SPT_INSTANCE`, default `PatcheeTest01`, which is the
