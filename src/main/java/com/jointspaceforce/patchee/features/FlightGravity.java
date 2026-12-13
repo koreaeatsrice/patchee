@@ -52,6 +52,26 @@ package com.jointspaceforce.patchee.features;
  * altitude.
  *
  * <p>
+ * <b>Jupiter.</b> GalaxySpace's
+ * {@code galaxyspace.SolarSystem.planets.jupiter.dimension.WorldProviderJupiter.getGravity()}
+ * is {@code fconst_0 / freturn} — it declares {@code 0.0f}. In
+ * {@code WorldUtil.getGravityForEntity} the player path reads {@code getGravity()},
+ * {@code fconst_0}, {@code fcmpl}, {@code ifle 213} at offsets 184-192 — the test
+ * is "is the declared gravity above zero" — and either percentage branch below it
+ * returns {@code 0.08 - gravity * override / 100}. With the default override of
+ * 100 that is {@code 0.08 - gravity} on both sides of the test, so a provider that
+ * declares {@code 0.0f} gets the full {@value #STOCK_GRAVITY} pull: Jupiter, and
+ * the other GalaxySpace gas giants that ship the same {@code fconst_0 / freturn}.
+ * The transformer still installs there and the replacement is value-identical.
+ * {@link #effectivePullFor(float)} is the reading of that guard, and it is the
+ * only gravity path in play: GalaxySpace ships no coremod,
+ * mixin or tick handler that writes the player's {@code motionY}; Hodgepodge's
+ * {@code MixinEntityLivingBase_GravityFix} bails for {@code EntityPlayer};
+ * {@code GCPlayerBaseSP.afterMoveEntityWithHeading} is SmartMoving-gated and
+ * SmartMoving is absent; and {@code FreefallHandler} applies only inside an
+ * {@code IZeroGDimension}.
+ *
+ * <p>
  * Both decisions are pure — booleans in, booleans or a double out — so the contract is pinned
  * by unit tests with no game on the classpath.
  */
@@ -107,6 +127,36 @@ public final class FlightGravity {
      */
     public static double gravityFor(double gravity, boolean replaces) {
         return replaces ? STOCK_GRAVITY : gravity;
+    }
+
+    /**
+     * The pull Galacticraft subtracts for a player in a dimension whose provider
+     * declares {@code declaredGravity}, read straight off
+     * {@code WorldUtil.getGravityForEntity}. Pure.
+     *
+     * <p>
+     * Offsets 184-192 are {@code getGravity()}, {@code fconst_0}, {@code fcmpl},
+     * {@code ifle 213}: a declared gravity above zero takes the first percentage
+     * branch at 195-212, anything else the second at 213-231. Both return
+     * {@code 0.08 - gravity * override / 100}, and with the default override of
+     * 100 that is {@code 0.08 - gravity} on either side of the test. So
+     * {@code 0.062f} (the Moon) gives {@code 0.018}, {@code 0.075f} (orbit) gives
+     * {@code 0.005}, and a provider that declares {@code 0.0f} — GalaxySpace's
+     * Jupiter, and the other gas giants that ship the same {@code fconst_0 /
+     * freturn} — gets the full {@value #STOCK_GRAVITY}. A negative declaration
+     * takes the same branch and is subtracted, so it gets more than the stock
+     * pull.
+     *
+     * <p>
+     * Offsets 232-243, plain {@code 0.08 - gravity}, are the <b>non-player</b>
+     * path: the {@code instanceof EntityPlayer} test at 49-53 jumps there for
+     * everything else. They never run for a player and are not part of this
+     * reading.
+     *
+     * @param declaredGravity {@code IGalacticraftWorldProvider.getGravity()}
+     */
+    public static double effectivePullFor(float declaredGravity) {
+        return STOCK_GRAVITY - declaredGravity;
     }
 
     /** The transformer publishes a real site rewrite here; the boot line reads it. */

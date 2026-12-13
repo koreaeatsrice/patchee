@@ -36,6 +36,7 @@ import com.jointspaceforce.patchee.core.Toggles;
 import com.jointspaceforce.patchee.core.reflect.Reflective;
 import com.jointspaceforce.patchee.features.ArcticFurBreakFeature;
 import com.jointspaceforce.patchee.features.AuroraBreakFeature;
+import com.jointspaceforce.patchee.features.ChestplateFlight;
 import com.jointspaceforce.patchee.features.DollyFeature;
 import com.jointspaceforce.patchee.features.EndFightReset;
 import com.jointspaceforce.patchee.features.EndFightResetFeature;
@@ -44,9 +45,11 @@ import com.jointspaceforce.patchee.features.FinalCastleBreak;
 import com.jointspaceforce.patchee.features.FinalCastleBreakFeature;
 import com.jointspaceforce.patchee.features.FishTrapMovesFeature;
 import com.jointspaceforce.patchee.features.FishTrapShiftClick;
+import com.jointspaceforce.patchee.features.FlightGravity;
 import com.jointspaceforce.patchee.features.FlintBlockCompressorRecipeFeature;
 import com.jointspaceforce.patchee.features.GlassBreak;
 import com.jointspaceforce.patchee.features.GlassBreakFeature;
+import com.jointspaceforce.patchee.features.GraviSuiteFlightPatch;
 import com.jointspaceforce.patchee.features.GreenscreenHammerFeature;
 import com.jointspaceforce.patchee.features.GtppFishTrapFeature;
 import com.jointspaceforce.patchee.features.PickRank;
@@ -162,6 +165,7 @@ public final class SelfTest {
         checkPickRank(toggles);
         checkEndFightReset(toggles);
         checkPrimordialPearlSeedRecipe(toggles);
+        checkFlightHoldAltitude();
 
         Patchee.LOG.info("[SelfTest] result: {} passed, {} failed", passed, failed);
     }
@@ -1390,5 +1394,59 @@ public final class SelfTest {
             return;
         }
         check(line.replaceFirst("^(PASS|FAIL)\\s+", ""), line.startsWith("PASS"));
+    }
+
+    // ---- 15. Flight hold altitude (FlightGravity / ChestplateFlight) ------
+
+    /**
+     * The flight hold rule: shift + space floors {@code motionY} at zero. The pure
+     * table answers {@code 0.0}, both patches emit that store, and Galacticraft's
+     * guard must give a provider declaring {@code 0.0f} the full {@code 0.08} pull
+     * (GalaxySpace's Jupiter) and the Moon's {@code 0.062f} its {@code 0.018}.
+     *
+     * <p>
+     * Zero holds because the pull is subtracted <i>after</i> the player has been moved
+     * by {@code motionY}; the old hold wrote the pull at the clamp instead, and the
+     * clamp can only lower the motion, so a leftover pull could still sink the player.
+     *
+     * <p>
+     * Both patches are class-load edits, so the last line reports whether they were
+     * applied or refused this boot, the same flags the boot lines read.
+     */
+    private void checkFlightHoldAltitude() {
+        check(
+            "flight hold floors motionY at 0.0: chestplate " + ChestplateFlight.hoverVerticalTarget(true, true, true)
+                + ", gravisuite "
+                + GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET,
+            ChestplateFlight.hoverVerticalTarget(true, true, true) == 0.0f
+                && ChestplateFlight.HOLD_ALTITUDE_TARGET == 0.0f
+                && GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET == 0.0d);
+        check(
+            "flight pull, two planets (jupiter, moon): jupiter (0.0f) -> " + FlightGravity.effectivePullFor(0.0f)
+                + ", moon (0.062f) -> "
+                + FlightGravity.effectivePullFor(0.062f),
+            flightPullCheckPasses());
+        Patchee.LOG.info(
+            "[SelfTest] flight hold: chestplate hold injected {}, gravity cancel patched {}, refused {}",
+            ChestplateFlight.holdPatched(),
+            FlightGravity.patched(),
+            FlightGravity.refused());
+    }
+
+    /**
+     * The predicate behind the pull line above: the zero declaration gets the full
+     * {@code 0.08} and the Moon's {@code 0.062f} gets {@code 0.018}. Two planets, not
+     * three — Jupiter and the Moon are what the check reads.
+     *
+     * <p>
+     * The window is {@code 1e-6}, not {@code 1e-9}: the Moon's declaration is a
+     * {@code float}, and widening {@code 0.062f} to {@code double} and subtracting it
+     * from {@code 0.08} leaves {@code 0.018000001013278963}, so a 1e-9 window would
+     * log FAIL on a correct build. Exposed so a test can assert the boot line and the
+     * constants agree.
+     */
+    public static boolean flightPullCheckPasses() {
+        return Math.abs(FlightGravity.effectivePullFor(0.0f) - 0.08d) < 1.0e-6
+            && Math.abs(FlightGravity.effectivePullFor(0.062f) - 0.018d) < 1.0e-6;
     }
 }

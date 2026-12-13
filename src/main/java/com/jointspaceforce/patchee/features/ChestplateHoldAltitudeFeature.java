@@ -13,11 +13,10 @@ import com.jointspaceforce.patchee.core.Step;
  * <p>
  * IC2 tests the sneak key first, then the jump key, so holding both takes the
  * jump branch and the player climbs. {@link com.jointspaceforce.patchee.asm.ChestplateFlightTransformer}
- * inserts one branch inside the jump-taken block, after the jump-only store:
- * when sneak is also held the vertical target is overwritten with 0.0, so the
- * player stops climbing. IC2's own clamp still restores a larger previous motion,
- * so a climb already in progress is damped to a stop over a few ticks, not cut dead. Each key on its own keeps its
- * stock meaning.
+ * puts one store at the end of the hover block, after IC2's restore of the old
+ * motion value: when sneak is also held the vertical target is overwritten with
+ * 0.0, so the climb is cut in one tick (+0.2875 to 0), not eased down. Each key
+ * on its own keeps its stock meaning.
  *
  * <p>
  * This feature owns the config switch ({@code enableChestplateHoldAltitude}) and
@@ -51,7 +50,7 @@ public final class ChestplateHoldAltitudeFeature implements Feature {
             + " vertical); false = IC2's own behaviour, where the jump key wins and you climb. Each key on its "
             + "own is unchanged: shift alone still sinks, jump alone still climbs. Applied while IC2's class "
             + "loads, on both sides (IC2 sends your key state to the server; its copy is one tick late). A climb "
-            + "already in progress settles to level over a few ticks, because IC2 keeps the larger previous motion.";
+            + "already in progress stops in one tick.";
     }
 
     @Override

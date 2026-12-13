@@ -35,12 +35,19 @@ package com.jointspaceforce.patchee.features;
  * number and a different axis. IC2's existing {@code oldMotionY} clamp still
  * restores a larger motion already in progress, which is what damps the lift
  * instead of cutting it dead.</li>
- * <li><b>Shift + space drifts upward.</b> The jump test runs after the sneak
- * test, so holding both keys gives the jump target and the player climbs. The
- * two-key case must win over the jump branch;
+ * <li><b>Shift + space holds altitude.</b> The jump test runs after the sneak
+ * test, so in stock IC2 holding both keys gives the jump target and the player
+ * climbs. The two-key case must win over the jump branch;
  * {@link #hoverVerticalTarget(boolean, boolean, boolean)} is the decision table,
- * and the bytecode patch gets the same result by writing 0.0 over the jump
- * target after the jump-only store (see {@code ChestplateFlightPatch}).</li>
+ * and the bytecode patch gets the same result by writing {@code motionY = 0.0}
+ * outright at the end of the hover block, after the clamp and IC2's
+ * {@code oldMotionY} restore (see {@code ChestplateFlightPatch}). Writing a
+ * target at the clamp is not enough: both of IC2's clamp edits can only
+ * <i>lower</i> {@code motionY}, and the previous tick leaves it at
+ * {@code (written - pull) * 0.98}, so a leftover pull still sinks the player
+ * whenever the suit's thrust does not lift that value above the target. Zero is
+ * the per-tick displacement that holds; the pull is subtracted after the move,
+ * not before it.</li>
  * <li><b>Standing on the ground counts as flying.</b> The method ends by clearing
  * {@code fallDistance}, {@code field_70140_Q} and - through
  * {@code IC2.platform.resetPlayerInAirTime} - the server's
@@ -127,7 +134,33 @@ public final class ChestplateFlight {
     /** IC2's hover target with no key held ({@code ldc -0.025f}). */
     public static final float HOVER_DEFAULT_TARGET = -0.025f;
 
-    /** Shift + space: the vertical target is 0.0; a climb already in progress damps to it. */
+    /**
+     * The shift + space target: {@code 0.0}, the only per-tick displacement that
+     * holds.
+     *
+     * <p>
+     * One tick runs in this order: the armour tick writes {@code motionY}, then
+     * {@code moveEntityWithHeading} moves the player by that value, subtracts the
+     * dimension's pull and multiplies {@code motionY} by {@code 0.98}. The target
+     * is the displacement, so it is {@code 0.0}: writing the pull ({@code 0.08})
+     * would move the player up 0.08 a tick — 1.6 blocks a second — because the
+     * pull is subtracted <i>after</i> the move, not before it.
+     *
+     * <p>
+     * The old hold wrote the pull at the clamp instead, and that cannot work: both
+     * of the suit's clamp edits can only lower {@code motionY}, and the previous
+     * tick leaves it at {@code (written - pull) * 0.98} — {@code -0.0784} after a
+     * hold tick. The next tick's thrust {@code min(motionY + power * 0.2, 0.6)} may
+     * or may not raise that above the target, so the clamp does nothing when it
+     * does not and the leftover pull sinks the player by whatever is left. The pull
+     * is the full {@value FlightGravity#STOCK_GRAVITY} in every patched dimension —
+     * the rewrite below normalises it — so that defect was the same everywhere, and
+     * Jupiter, a GalaxySpace planet whose provider declares {@code 0.0f}, is simply
+     * where it was reported. The patch therefore floors the motion
+     * outright — it stores {@code 0.0} into {@code motionY} after the clamp and the
+     * {@code oldMotionY} restore — and this constant is that decision. It is not a
+     * clamp value; nothing is written into IC2's local.
+     */
     public static final float HOLD_ALTITUDE_TARGET = 0.0f;
 
     private static volatile boolean liftPatched;
@@ -163,13 +196,13 @@ public final class ChestplateFlight {
      *  yes    no       off        -0.1    (IC2's stock sneak sink)
      *  no     yes      on         +0.2875 (hoverAscentTarget: Quantum climb, the midpoint of 0.2 and 0.375)
      *  no     yes      off        0.1     (IC2's stock hover climb)
-     *  yes    yes      either     0.0     (hold: target 0.0, an in-progress climb damps to it)
+     *  yes    yes      either     0.0     (hold: motion is floored at 0.0 after the clamp, so nothing can sink it)
      * </pre>
      *
      * The two-key case is decided first in this table because it must win over the
      * jump branch. The shipped patch reaches the same result bytecode-side by
-     * overwriting the jump target with 0.0 after the jump-only store; no
-     * instructions are reordered.
+     * storing {@code 0.0} into {@code motionY} at the end of the hover block, after
+     * the clamp and the {@code oldMotionY} restore; no instruction is reordered.
      *
      * @param sneak       sneak key held
      * @param jump        jump key held
