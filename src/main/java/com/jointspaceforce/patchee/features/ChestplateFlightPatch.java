@@ -105,13 +105,13 @@ import org.objectweb.asm.tree.VarInsnNode;
  * if (isJumpKeyDown(player)) {
  *     v = 0.1f; // or +0.2875 with edit 1
  *     if (isSneakKeyDown(player)) {
- *         v = 0.0f; // &lt;- inserted, checked last
+ *         v = 0.08f; // &lt;- inserted (HOLD_ALTITUDE_TARGET), checked last
  *     }
  * } // join label, frame unchanged
  * </pre>
  *
  * so jump alone keeps its patched value and {@code (sneak, jump) = (+, +)}
- * overwrites it with {@code 0.0f}; the clamp then targets level flight. IC2 still restores a larger previous motion, so
+ * overwrites it with {@code 0.08f}, the dimension pull, so the tick nets zero and altitude holds. IC2 still restores a larger previous motion, so
  * a climb already
  * in progress is damped to a stop over a few ticks, not cut dead. Each key alone keeps its meaning
  * ({@code (+,-)} sinks at the patched descent speed, {@code (-,+)} climbs at the
