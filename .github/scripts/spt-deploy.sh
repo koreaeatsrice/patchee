@@ -14,7 +14,8 @@
 #             1  failed, rolled back; or the rollback itself failed
 #
 # Which log is which on a 1.7.10 server: logs/fml-server-latest.log is recreated each boot
-# and carries the mod loader lines ("Examining <jar> to load"); logs/latest.log carries the
+# and carries the mod loader lines ("Examining for coremod candidacy <jar>" and
+# "Examining file <jar> for potential mods"); logs/latest.log carries the
 # player lines ("logged in with entity id", "lost connection: ") and "Done (". Neither one
 # has the other's lines, so each check reads the file that actually holds its line.
 #
@@ -196,9 +197,9 @@ probe() {
           log "booted with no patchee jar"
           return 0
         fi
-      elif grep -q "Examining $jar to load" "$LOG" 2>/dev/null; then
+      elif grep -qF -e "Examining file $jar for potential mods" -e "Examining for coremod candidacy $jar" "$LOG" 2>/dev/null; then
         if [ "$want_selftest" != "yes" ]; then
-          log "loaded: Examining $jar to load"
+          log "loaded: $jar appears in the mod loader lines"
           return 0
         fi
         result=$(grep "\[SelfTest\] result:" "$LOG" 2>/dev/null | tail -1 || true)
