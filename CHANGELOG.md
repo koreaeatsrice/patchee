@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/) and this 
 
 ### Bug Fixes
 - **pickrank**: a player who is not an operator can no longer pick or keep the Novice tag; an operator can pick any rank /pickrank can set
-- **flight**: hold altitude now sets the tick's vertical motion to zero when jump and sneak are both held, at the end of the hover block rather than by writing a clamp target — the old edit only capped an upward motion, so a leftover pull could still sink the player on any planet, worst on GalaxySpace's Jupiter where the planet pull is the full 0.08
+- **flight**: the IC2 Quantum hover hold now sets the tick's vertical motion to zero when jump and sneak are both held, at the end of the hover block rather than by writing a clamp target, and only while hover mode is on (plain jetpack flight and crouch jumps are untouched) — the old edit only capped an upward motion, so a leftover pull could still sink the player on any planet, worst on GalaxySpace's Jupiter where the planet pull is the full 0.08. Known gap: GraviSuite's shift + space hold still only caps the upward motion, with no floor, so it can still sink at low charge; that is tracked for a follow-up and is not fixed here.
 
 ## [1.12.1] - 2026-12-12
 

@@ -112,13 +112,22 @@ import org.objectweb.asm.tree.VarInsnNode;
  * {@code ldc2_w 8.0d} that begins the energy cost:
  *
  * <pre>
- * if (isSneakKeyDown(player) &amp;&amp; isJumpKeyDown(player)) {
+ * if (hover &amp;&amp; isSneakKeyDown(player) &amp;&amp; isJumpKeyDown(player)) {
  *     player.motionY = 0.0d; // &lt;- inserted, after every clamp write
  * }
  * </pre>
  *
  * It sits past the clamp branch's join label, so <i>both</i> paths through the
  * clamp chain reach it: nothing can re-apply the pull or leave a climb behind.
+ * That same label is also where the {@code if (hover)} test branches when hover
+ * is off ({@code iload_2} at offset 224, {@code ifeq 297} in the shipped build),
+ * so the fall-through reaches the new block with hover off too. It therefore
+ * repeats the hover test as its first instruction — {@code ILOAD} of the hover
+ * flag and {@code IFEQ} to the block's own end — and is skipped entirely when
+ * hover mode is off. Without that gate, plain jetpack flight and the
+ * crouch-jump on the ground would be zeroed by holding sneak + jump.
+ *
+ * <p>
  * Each key alone keeps its meaning ({@code (+,-)} sinks at the patched descent
  * speed, {@code (-,+)} climbs at the patched ascent speed).
  *
@@ -136,9 +145,12 @@ import org.objectweb.asm.tree.VarInsnNode;
  * locals, empty stack — the hold adds no local), so the class needs
  * {@code COMPUTE_MAXS}, never {@code COMPUTE_FRAMES}. Presence of the edit is
  * decided separately, by {@code holdsMotion}: the exact triple
- * {@code ALOAD player, DCONST_0, PUTFIELD motionY} after the jump clamp. A class
- * that already carries it reports {@link State#ALREADY_PATCHED} and is never
- * injected a second time.
+ * {@code ALOAD player, DCONST_0, PUTFIELD motionY} — the store's owner, name and
+ * {@code D} descriptor are all checked — behind an {@code ILOAD} of the hover flag
+ * and an {@code IFEQ} to that join label. A bare {@code DCONST_0} store without
+ * the hover gate is not this patch's form, so a stale half-patch is never
+ * mistaken for done. A class that already carries it reports
+ * {@link State#ALREADY_PATCHED} and is never injected a second time.
  *
  * <p>
  * <b>Hodgepodge.</b> GTNH's Hodgepodge ships
@@ -207,6 +219,16 @@ public final class ChestplateFlightPatch {
 
     /** {@code (EntityPlayer, boolean) -> boolean}: the second argument is the hover flag. */
     public static final String METHOD_DESC = "(Lnet/minecraft/entity/player/EntityPlayer;Z)Z";
+
+    /**
+     * The local carrying the method's {@code hover} flag: the second argument,
+     * local 2. The shipped build loads it with {@code iload_2} at offset 224 and
+     * branches with {@code ifeq 297}; the whole hover block is entered only when it
+     * is non-zero. The patch never guesses it: {@link #hoverTestLoadsLocal} checks
+     * the method's own {@code if (hover)} test against this index and refuses the
+     * class when it does not match.
+     */
+    public static final int HOVER_FLAG_LOCAL = 2;
 
     /** The Patchee class holding the injected method. */
     public static final String HOOK_OWNER = "com/jointspaceforce/patchee/features/ChestplateFlightHooks";
@@ -414,6 +436,13 @@ public final class ChestplateFlightPatch {
                 original,
                 METHOD_NAME + " is static, so local 1 is not the player and this patch cannot locate it");
         }
+        if (!hoverTestLoadsLocal(method, HOVER_FLAG_LOCAL)) {
+            return fail(
+                original,
+                "the if (hover) test in " + METHOD_NAME + " does not load local " + HOVER_FLAG_LOCAL
+                    + ", so the hover gate on the shift+space hold and the ground guard cannot be placed without "
+                    + "guessing");
+        }
 
         int ceilings = countAscentCeilings(method);
         if (ceilings != ASCENT_CEILING_SITES) {
@@ -496,7 +525,9 @@ public final class ChestplateFlightPatch {
         boolean needGuard = guard && !guardDone;
         // The hold no longer lives in the jump-taken block, so it does not need the
         // stock sneak clamp site either: it is anchored on the oldMotionY restore
-        // store at the end of the hover block, which both clamp paths reach.
+        // store at the end of the hover block, which both clamp paths reach. Because
+        // that point is also where hover-off falls through, the block repeats the
+        // hover test itself.
         boolean needHold = hold && !holdDone;
         boolean skipped = lift && !liftApplicable;
         if (!needLift && !needGuard && !needHold) {
@@ -752,6 +783,41 @@ public final class ChestplateFlightPatch {
         return ((VarInsnNode) store).var;
     }
 
+    /**
+     * True when the method's own {@code if (hover)} test loads {@code local}: a
+     * float literal (the stock {@value ChestplateFlight#HOVER_DEFAULT_TARGET}, or
+     * {@code 0.0f} once Hodgepodge has rewritten it) stored into a local, with an
+     * {@code IFEQ} and an {@code ILOAD} of {@code local} right in front of it.
+     * Exactly one such test has to exist; the caller refuses anything else rather
+     * than guessing where the hover flag lives.
+     */
+    static boolean hoverTestLoadsLocal(MethodNode method, int local) {
+        int matches = 0;
+        for (AbstractInsnNode insn : method.instructions.toArray()) {
+            if (!(insn instanceof LdcInsnNode) || !(((LdcInsnNode) insn).cst instanceof Float)) {
+                continue;
+            }
+            float constant = ((Float) ((LdcInsnNode) insn).cst).floatValue();
+            if (constant != ChestplateFlight.HOVER_DEFAULT_TARGET && constant != 0.0f) {
+                continue;
+            }
+            AbstractInsnNode store = nextReal(insn.getNext());
+            if (store == null || store.getOpcode() != Opcodes.FSTORE) {
+                continue;
+            }
+            AbstractInsnNode branch = previousReal(insn);
+            if (branch == null || branch.getOpcode() != Opcodes.IFEQ) {
+                continue;
+            }
+            AbstractInsnNode load = previousReal(branch);
+            if (load == null || load.getOpcode() != Opcodes.ILOAD || ((VarInsnNode) load).var != local) {
+                continue;
+            }
+            matches++;
+        }
+        return matches == 1;
+    }
+
     /** The next instruction that is more than a label, line number or frame. */
     private static AbstractInsnNode nextReal(AbstractInsnNode insn) {
         AbstractInsnNode cursor = insn;
@@ -787,8 +853,16 @@ public final class ChestplateFlightPatch {
     /**
      * True when the shift+space floor is already in these bytes: the exact triple
      * {@code ALOAD player, DCONST_0, PUTFIELD motionY} sitting after the jump clamp
-     * value (i.e. inside the hover block). Stock IC2 carries no such store, so the
-     * triple can only be this patch's own edit.
+     * value (i.e. inside the hover block), with the store writing the clamp's own
+     * field (same owner, same name, {@code field_70181_x}, and the {@code D}
+     * descriptor), behind an {@code ILOAD} of the hover flag and an {@code IFEQ}
+     * to the block's join label. Stock IC2 carries no such gated store, so the
+     * shape can only be this patch's own edit.
+     *
+     * <p>
+     * The hover gate is part of the match on purpose: an earlier version of this
+     * patch inserted the bare store, so bytes carrying that form must <i>not</i>
+     * report {@link State#ALREADY_PATCHED}. Only the gated form counts as done.
      *
      * <p>
      * This is what makes a second pass idempotent: the edit adds instructions but
@@ -796,6 +870,10 @@ public final class ChestplateFlightPatch {
      * stops the branch being injected twice.
      */
     static boolean holdsMotion(MethodNode method, LdcInsnNode clamp) {
+        FieldInsnNode motion = clampWriteField(clamp);
+        if (motion == null) {
+            return false;
+        }
         for (AbstractInsnNode insn = clamp.getNext(); insn != null; insn = insn.getNext()) {
             if (insn.getOpcode() != Opcodes.DCONST_0) {
                 continue;
@@ -804,11 +882,41 @@ public final class ChestplateFlightPatch {
             if (!(field instanceof FieldInsnNode) || field.getOpcode() != Opcodes.PUTFIELD) {
                 continue;
             }
-            if (!MOTION_DESC.equals(((FieldInsnNode) field).desc)) {
+            // The store must write the clamp's own field, by owner, name and descriptor:
+            // any other double store is not the hold.
+            if (!sameField((FieldInsnNode) field, motion) || !MOTION_DESC.equals(((FieldInsnNode) field).desc)) {
                 continue;
             }
             AbstractInsnNode load = previousReal(insn);
-            if (load != null && load.getOpcode() == Opcodes.ALOAD) {
+            if (load == null || load.getOpcode() != Opcodes.ALOAD) {
+                continue;
+            }
+            if (isHoverGated(method, clamp, field)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * True when the store at {@code store} sits behind this patch's hover gate: an
+     * {@code ILOAD} of {@link #HOVER_FLAG_LOCAL} and an {@code IFEQ} whose target is
+     * a label after the store. A bare store with no such prefix is a stale
+     * half-patch, not the finished form.
+     */
+    private static boolean isHoverGated(MethodNode method, AbstractInsnNode from, AbstractInsnNode store) {
+        int storeIndex = method.instructions.indexOf(store);
+        for (AbstractInsnNode insn = from; insn != null && insn != store; insn = insn.getNext()) {
+            if (insn.getOpcode() != Opcodes.IFEQ) {
+                continue;
+            }
+            LabelNode target = ((JumpInsnNode) insn).label;
+            if (method.instructions.indexOf(target) <= storeIndex) {
+                continue;
+            }
+            AbstractInsnNode load = previousReal(insn);
+            if (load != null && load.getOpcode() == Opcodes.ILOAD
+                && ((VarInsnNode) load).var == HOVER_FLAG_LOCAL) {
                 return true;
             }
         }
@@ -993,21 +1101,27 @@ public final class ChestplateFlightPatch {
      * Insert the shift+space floor at the end of the hover block:
      *
      * <pre>
-     * if (isSneakKeyDown(player) &amp;&amp; isJumpKeyDown(player)) {
+     * if (hover &amp;&amp; isSneakKeyDown(player) &amp;&amp; isJumpKeyDown(player)) {
      *     player.motionY = 0.0d;
      * }
      * </pre>
      *
      * <p>
      * Inserted immediately before the {@code ldc2_w 8.0d} that begins the energy
-     * cost, which is after the clamp branch's join label, so both paths through the
-     * clamp reach it. The branch's own join is a new label carrying one
-     * {@code F_SAME} frame: the locals are unchanged and no local is added, so
-     * {@code COMPUTE_MAXS} is still enough.
+     * cost, which is after the clamp branch's join label — the same label the
+     * method's {@code if (hover)} test jumps to when hover is off. The block is on
+     * that fall-through path, so it starts by repeating the hover test itself
+     * ({@code ILOAD} of {@link #HOVER_FLAG_LOCAL}, {@code IFEQ} to the block's own
+     * end); with hover off it is skipped and never touches {@code motionY}. The
+     * branch's own join is a new label carrying one {@code F_SAME} frame: the
+     * locals are unchanged and no local is added, so {@code COMPUTE_MAXS} is still
+     * enough.
      */
     private static void insertHold(MethodNode method, HoldCode code, HoldAnchor anchor) {
         LabelNode end = new LabelNode();
         InsnList inserted = new InsnList();
+        inserted.add(new VarInsnNode(Opcodes.ILOAD, HOVER_FLAG_LOCAL));
+        inserted.add(new JumpInsnNode(Opcodes.IFEQ, end));
         inserted.add(new FieldInsnNode(Opcodes.GETSTATIC, code.keyboard.owner, code.keyboard.name, code.keyboard.desc));
         inserted.add(new VarInsnNode(Opcodes.ALOAD, code.playerLocal));
         inserted.add(
@@ -1049,19 +1163,19 @@ public final class ChestplateFlightPatch {
      * </pre>
      *
      * <p>
-     * The first {@code IFEQ} on the method's own hover flag (local 2) skips the
-     * rest of the guard, so hover-off flight keeps stock IC2 behaviour. Both
-     * {@code IFEQ}s branch to one new label placed at the original first
-     * instruction. That label is a branch target, so it needs a stack map frame:
-     * {@code F_SAME} (same locals as the implicit entry frame, empty stack),
-     * which is exactly true there. No local is added and the stack depth at every
-     * existing label is unchanged, so the class's own frames are simply moved —
-     * {@code COMPUTE_MAXS}, never {@code COMPUTE_FRAMES}.
+     * The first {@code IFEQ} on the method's own hover flag (local
+     * {@value #HOVER_FLAG_LOCAL}) skips the rest of the guard, so hover-off flight
+     * keeps stock IC2 behaviour. Both {@code IFEQ}s branch to one new label placed
+     * at the original first instruction. That label is a branch target, so it needs
+     * a stack map frame: {@code F_SAME} (same locals as the implicit entry frame,
+     * empty stack), which is exactly true there. No local is added and the stack
+     * depth at every existing label is unchanged, so the class's own frames are
+     * simply moved — {@code COMPUTE_MAXS}, never {@code COMPUTE_FRAMES}.
      */
     private static void insertGuard(MethodNode method) {
         LabelNode proceed = new LabelNode();
         InsnList guard = new InsnList();
-        guard.add(new VarInsnNode(Opcodes.ILOAD, 2));
+        guard.add(new VarInsnNode(Opcodes.ILOAD, HOVER_FLAG_LOCAL));
         guard.add(new JumpInsnNode(Opcodes.IFEQ, proceed));
         guard.add(new VarInsnNode(Opcodes.ALOAD, 1));
         guard.add(new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK_OWNER, GUARD_HOOK, GUARD_HOOK_DESC, false));

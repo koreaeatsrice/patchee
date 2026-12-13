@@ -12,18 +12,22 @@ import org.junit.jupiter.api.Test;
  * <p>
  * GalaxySpace's {@code WorldProviderJupiter.getGravity()} is
  * {@code fconst_0 / freturn}: it declares {@code 0.0f}. Galacticraft's
- * {@code WorldUtil.getGravityForEntity} only takes the two percentage branches
- * when the declared gravity is above zero ({@code getGravity}, {@code fconst_0},
- * {@code fcmpl}, {@code ifle} at offsets 184-192), so a zero declaration falls
- * through to {@code 0.08 - gravity} at offsets 232-243 and gets the full
- * {@value FlightGravity#STOCK_GRAVITY} pull. The planet pull on Jupiter is
- * therefore the Overworld pull, which is why the hold target must be the pull and
- * not {@code 0.0}.
+ * {@code WorldUtil.getGravityForEntity} tests the declared gravity against zero
+ * on the player path ({@code getGravity}, {@code fconst_0}, {@code fcmpl},
+ * {@code ifle} at offsets 184-192). A value of zero or below takes the branch at
+ * offsets 213-231, which returns {@code 0.08 - gravity * high / 100}, where
+ * {@code high} is the high-gravity armour factor (100 with no overrides). A zero
+ * declaration is therefore {@code 0.08 - 0.0}: the full
+ * {@value FlightGravity#STOCK_GRAVITY} pull, the same as the Overworld, and a
+ * negative declaration gets more than 0.08. A positive declaration takes the
+ * other branch, offsets 195-212, {@code 0.08 - gravity * low / 100}. Offsets
+ * 232-243 are a third path: the one for entities that are not players (or whose
+ * player has no inventory), and it is not the path a player on Jupiter takes.
  *
  * <p>
  * The numbers are pinned here so the constant and the guard can never drift
  * apart: the Moon is {@code 0.062f} -> {@code 0.018}, orbit {@code 0.075f} ->
- * {@code 0.005}, Jupiter and any negative declaration -> {@code 0.08}.
+ * {@code 0.005}, Jupiter (zero) and any negative declaration -> 0.08 or more.
  */
 class FlightGravityJupiterTest {
 
@@ -33,7 +37,8 @@ class FlightGravityJupiterTest {
     @Test
     void aZeroGravityProviderGetsTheFullStockPull() {
         // Jupiter: fconst_0 / freturn. The guard at offsets 184-192 sends it to
-        // 0.08 - 0.0, so the pull equals the Overworld's.
+        // the 213-231 branch, 0.08 - 0.0 * high / 100 = 0.08, so the pull equals
+        // the Overworld's.
         assertEquals(0.08d, FlightGravity.effectivePullFor(0.0f), EPSILON, "Jupiter must get the full pull");
         assertEquals(
             FlightGravity.STOCK_GRAVITY,
@@ -44,15 +49,16 @@ class FlightGravityJupiterTest {
 
     @Test
     void aPositiveGravityProviderGetsStockMinusItsGravity() {
-        // The Moon ships 0.062f, orbit 0.075f: two percentage branches, then 0.08 - gravity.
+        // The Moon ships 0.062f, orbit 0.075f: both are above zero, so they take the
+        // 195-212 branch, 0.08 - gravity * low / 100 (low is 100 with no overrides).
         assertEquals(0.018d, FlightGravity.effectivePullFor(0.062f), EPSILON, "the Moon's pull");
         assertEquals(0.005d, FlightGravity.effectivePullFor(0.075f), EPSILON, "the orbit's pull");
     }
 
     @Test
     void aNegativeDeclarationIsServedStockMinusItsGravity() {
-        // The formula is unconditional: 0.08 - gravity for every declaration, so a
-        // provider that declares a negative number is served a pull larger than 0.08.
+        // A negative declaration takes the same zero-or-below branch at 213-231, with
+        // the high factor 100, so the pull is 0.08 - gravity: larger than 0.08.
         assertEquals(0.58d, FlightGravity.effectivePullFor(-0.5f), EPSILON);
         assertEquals(0.08d, FlightGravity.effectivePullFor(-0.0f), EPSILON);
     }

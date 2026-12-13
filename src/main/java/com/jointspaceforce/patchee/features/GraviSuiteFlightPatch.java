@@ -103,6 +103,14 @@ import org.objectweb.asm.tree.VarInsnNode;
  * {@code 0.98}, so the clamp's target <i>is</i> the displacement.
  *
  * <p>
+ * <b>Known gap.</b> A clamp target is a cap, not a floor: it only lowers the
+ * motion, so the shift+space hold here still just limits the climb. A leftover
+ * downward motion can still sink the player, and at low charge the thrust may not
+ * be enough to lift them, so this item can still drift down while both keys are
+ * held. That is a known gap, tracked for a follow-up; it is not fixed by this
+ * patch.
+ *
+ * <p>
  * This item keeps that capped-target form rather than the outright
  * {@code motionY = 0} store the IC2 patch uses, and the reason is geometry, not
  * intent: in this method the clamp branches' join label (offset 475) is also the

@@ -85,10 +85,11 @@ class ChestplateFlightPatchTest {
     private static final int GUARD_INSTRUCTIONS = 8;
 
     /**
-     * The hold's eleven opcodes (two keyboard pushes, two key queries, two guards,
-     * then the store) plus the join label they branch to and its frame.
+     * The hold's thirteen opcodes — the hover gate ({@code ILOAD} + {@code IFEQ}),
+     * two keyboard pushes, two key queries, two guards, then the store — plus the
+     * join label they branch to and its frame.
      */
-    private static final int HOLD_INSTRUCTIONS = 11;
+    private static final int HOLD_INSTRUCTIONS = 13;
 
     /** The injected descent store: {@code LDC -0.2875f; FSTORE local}. */
     private static final int DESCENT_INSTRUCTIONS = 2;
@@ -308,8 +309,109 @@ class ChestplateFlightPatchTest {
         assertEquals(1, count(method, Float.valueOf(-0.1f)), "the stock sneak clamp moved");
     }
 
-    // ---- the Hodgepodge conflict ------------------------------------------
+    /**
+     * The block sits past the join label the {@code if (hover)} test jumps to, so
+     * the fall-through reaches it with hover off as well. It has to repeat the hover
+     * test itself, or plain jetpack flight with sneak + jump would zero {@code
+     * motionY} and kill the thrust.
+     */
+    @Test
+    void theHoldIsGatedOnTheHoverFlagSoHoverOffNeverStoresZero() {
+        byte[] patched = ChestplateFlightPatch.apply(ic2Class(-0.025f, 0.1f), false, false, true)
+            .bytes();
+        MethodNode method = method(patched);
+        List<AbstractInsnNode> insns = realInsns(method);
 
+        int store = holdStoreIndex(insns);
+        assertTrue(store > 0, "no shift+space motionY store in the method");
+
+        // the anchor: the oldMotionY restore store, the last motionY PUTFIELD before the hold
+        int restore = -1;
+        for (int i = 0; i < store; i++) {
+            AbstractInsnNode node = insns.get(i);
+            if (node.getOpcode() == Opcodes.PUTFIELD && MOTION_Y.equals(((FieldInsnNode) node).name)) {
+                restore = i;
+            }
+        }
+        assertTrue(restore > 0, "no oldMotionY restore store before the hold");
+
+        // (a) the first instruction after the anchor is the hover local test:
+        // ILOAD <hover flag>, then IFEQ
+        AbstractInsnNode gateLoad = insns.get(restore + 1);
+        assertEquals(Opcodes.ILOAD, gateLoad.getOpcode(), "the hold must start with the hover flag load");
+        assertEquals(
+            ChestplateFlightPatch.HOVER_FLAG_LOCAL,
+            ((VarInsnNode) gateLoad).var,
+            "the hold must read the method's own hover flag");
+        AbstractInsnNode gateBranch = insns.get(restore + 2);
+        assertEquals(Opcodes.IFEQ, gateBranch.getOpcode(), "the hover test must branch over the block");
+
+        // (b) taking that IFEQ skips the whole block: its target is the join label
+        // right after the store, and the next real instruction there is ldc2_w 8.0d,
+        // so hover off never runs the store
+        JumpInsnNode gate = (JumpInsnNode) gateBranch;
+        AbstractInsnNode join = insns.get(store + 1)
+            .getNext();
+        assertTrue(join instanceof LabelNode, "the store must be followed by its join label");
+        assertSame(gate.label, join, "hover off must jump past the whole hold block");
+        assertTrue(
+            method.instructions.indexOf(gate.label) > method.instructions.indexOf(insns.get(store + 1)),
+            "the skip target must sit after the store");
+        AbstractInsnNode cost = nextReal(join.getNext());
+        assertTrue(cost instanceof LdcInsnNode, "the hold must end at the energy cost");
+        assertEquals(
+            ChestplateFlightPatch.ENERGY_COST_CONSTANT,
+            ((Double) ((LdcInsnNode) cost).cst).doubleValue(),
+            0.0d,
+            "hover off must land on the energy cost, not inside the hold");
+
+        // all three guards share that one join label
+        assertSame(((JumpInsnNode) insns.get(store - 2)).label, gate.label, "the jump guard must skip with the gate");
+        assertSame(((JumpInsnNode) insns.get(store - 6)).label, gate.label, "the sneak guard must skip with the gate");
+
+        // (c) a second pass over the gated bytes still reports done
+        ChestplateFlightPatch.Result twice = ChestplateFlightPatch.apply(patched, false, false, true);
+        assertEquals(ChestplateFlightPatch.State.ALREADY_PATCHED, twice.state(), twice.detail());
+        assertSame(patched, twice.bytes());
+        assertEquals(1, holdStores(method(patched)), "the hold was duplicated");
+    }
+
+    /**
+     * The rejected half-patch wrote the bare store with no hover gate. Those bytes
+     * must not be taken for the finished edit.
+     */
+    @Test
+    void anUngatedHoldStoreIsNotTreatedAsDone() {
+        byte[] once = ChestplateFlightPatch.apply(ic2Class(-0.025f, 0.1f), false, false, true)
+            .bytes();
+        ClassNode node = read(once);
+        MethodNode method = null;
+        for (MethodNode candidate : node.methods) {
+            if (ChestplateFlightPatch.METHOD_NAME.equals(candidate.name)) {
+                method = candidate;
+            }
+        }
+        assertNotNull(method, "the fixture must carry useJetpack");
+
+        LdcInsnNode clamp = jumpClampConstant(method);
+        assertTrue(ChestplateFlightPatch.holdsMotion(method, clamp), "the gated form must count as done");
+
+        List<AbstractInsnNode> insns = realInsns(method);
+        int store = holdStoreIndex(insns);
+        assertTrue(store > 0, "no shift+space motionY store in the method");
+        AbstractInsnNode gateBranch = insns.get(store - 10);
+        AbstractInsnNode gateLoad = insns.get(store - 11);
+        assertEquals(Opcodes.ILOAD, gateLoad.getOpcode(), "the fixture must start with the hover flag load");
+        assertEquals(Opcodes.IFEQ, gateBranch.getOpcode(), "the fixture must carry the hover gate");
+        method.instructions.remove(gateBranch);
+        method.instructions.remove(gateLoad);
+
+        assertFalse(
+            ChestplateFlightPatch.holdsMotion(method, clamp),
+            "a bare store with no hover gate must not be mistaken for the finished edit");
+    }
+
+    // ---- the Hodgepodge conflict ------------------------------------------
     @Test
     void patchesBytesHodgepodgeAlreadyRewrote() {
         // Hodgepodge ran first: -0.025f is already 0.0f. The patch must not care.
@@ -846,6 +948,12 @@ class ChestplateFlightPatchTest {
     /** The local the jump clamp value is stored into. */
     private static int jumpClampLocal(MethodNode method) {
         return jumpClampStore(method).var;
+    }
+
+    /** The jump clamp's {@code LDC}: {@code isJumpKeyDown -> IFEQ -> LDC float -> FSTORE}. */
+    private static LdcInsnNode jumpClampConstant(MethodNode method) {
+        AbstractInsnNode value = nextReal(jumpClampStore(method).getPrevious());
+        return (LdcInsnNode) value;
     }
 
     /** The {@code FSTORE} of the jump clamp site: {@code isJumpKeyDown -> IFEQ -> LDC -> FSTORE}. */
