@@ -16,9 +16,10 @@ name: Deploy SPT (staging)
 #
 # Restart policy: the owner's rule is no restart while someone is playing. The count
 # comes from /home/amp/findplayer.sh when that helper exists, and otherwise from the
-# join/leave balance in the instance's own fml-server-latest.log. A count that cannot be
-# read is treated as "someone may be playing": the jar is dropped, the restart is skipped,
-# and the run stays green with a note.
+# join/leave balance in the instance's own logs/latest.log, counted after the last
+# "Starting minecraft server" line. A count that cannot be read is treated as "someone may
+# be playing": the jar is dropped, the restart is skipped, and the run stays green with a
+# note. The production instance name is refused outright.
 
 on:
   push:
@@ -81,6 +82,9 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    concurrency:
+      group: spt-deploy
+      cancel-in-progress: false
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -129,6 +133,10 @@ jobs:
       - name: Preflight (read only)
         run: |
           set -euo pipefail
+          if [ "$INSTANCE" = "GTNH" ]; then
+            echo "::error::SPT_INSTANCE is GTNH, which is the production instance; refusing"
+            exit 1
+          fi
           ssh spt-deploy bash -s -- "$INSTANCE" <<'REMOTE'
           set -euo pipefail
           inst="$1"

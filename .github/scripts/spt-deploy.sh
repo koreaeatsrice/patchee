@@ -18,7 +18,8 @@
 # player lines ("logged in with entity id", "lost connection: ") and "Done (". Neither one
 # has the other's lines, so each check reads the file that actually holds its line.
 #
-# This script only ever touches the instance it is told about. It never touches GTNH.
+# This script only ever touches the instance it is told about, and it refuses the production
+# instance name outright.
 
 set -euo pipefail
 
@@ -46,6 +47,14 @@ done
 [ -n "$INSTANCE" ] && [ -n "$JAR_SRC" ] && [ -n "$JAR_NAME" ] && [ -n "$WANT_SHA" ] || usage
 [ -f "$JAR_SRC" ] || { echo "ERROR: $JAR_SRC is not a file"; exit 2; }
 
+# This script is only for the test instance. A mistyped SPT_INSTANCE must not be able to
+# restart the production server and flip its config, so the production name is refused.
+PROD_INSTANCE="${PROD_INSTANCE:-GTNH}"
+if [ "$INSTANCE" = "$PROD_INSTANCE" ]; then
+  echo "ERROR: refusing to run against $INSTANCE, which is the production instance"
+  exit 1
+fi
+
 BASE="/home/amp/.ampdata/instances/$INSTANCE/Minecraft"
 MODS="$BASE/mods"
 LOG="$BASE/logs/fml-server-latest.log"
@@ -58,23 +67,33 @@ log() { echo "[spt-deploy] $*"; }
 [ -d "$MODS" ] || { echo "ERROR: $MODS does not exist"; exit 1; }
 
 # up, down, or unknown. `ampinstmgr status <name>` ignores the name and prints the whole
-# table, so the table is read once and the exact first column is matched. An unreadable
-# table is "unknown", never "down": the caller then does not restart.
+# table, so the table is read once, the "Up" column is located from its header, and the
+# exact first column is matched. Only a known marker counts: a tick is up, an empty cell or
+# a cross is down (AMP 2.8 prints an empty cell for a stopped instance), and anything else -
+# a changed table, a moved column - is unknown, which means the caller does not restart.
 instance_state() {
-  local out row
+  local out row col
   out=$(su -l amp -s /bin/bash -c "ampinstmgr status" 2>/dev/null) || true
   if [ -z "${out:-}" ]; then
     echo unknown
     return
   fi
-  row=$(printf '%s\n' "$out" | awk -F'│' -v name="$INSTANCE" '
+  col=$(printf '%s\n' "$out" | grep -m1 '│' | grep -m1 'Up' | awk -F'│' '
+    { for (i = 1; i <= NF; i++) { c = $i; gsub(/^[ \t]+|[ \t]+$/, "", c); if (c == "Up") { print i; exit } } }')
+  if [ -z "${col:-}" ]; then
+    echo unknown
+    return
+  fi
+  row=$(printf '%s\n' "$out" | awk -F'│' -v name="$INSTANCE" -v col="$col" '
     {
       n = $1
       gsub(/^[ \t]+|[ \t]+$/, "", n)
       if (n == name) {
-        u = $6
+        u = $col
         gsub(/[ \t]/, "", u)
-        print (u == "✓" ? "up" : "down")
+        if (u == "✓") print "up"
+        else if (u == "" || u == "✗" || u == "✘" || u == "✖") print "down"
+        else print "unknown"
         exit
       }
     }')
@@ -196,6 +215,13 @@ if [ -f "$CFG.ci-bak" ]; then
   log "a previous run left patchee.cfg.ci-bak; restoring it"
   mv -f "$CFG.ci-bak" "$CFG"
 fi
+# A killed run can leave the staged copy behind, and 1.7.10 loads any .jar in mods, dot
+# prefix or not.
+for stray in "$MODS"/.patchee-incoming-*.jar; do
+  [ -e "$stray" ] || continue
+  rm -f "$stray"
+  log "removed a staged copy from an interrupted run: $(basename "$stray")"
+done
 
 # --- 1. what is live now, and is it safe to bounce -------------------------------
 BEFORE=$(cd "$MODS" && ls -1t patchee-*.jar 2>/dev/null || true)
@@ -279,8 +305,13 @@ else
 fi
 
 rotate_log deploy
-restart_instance
-if probe "$JAR_NAME" "$SELFTEST"; then
+PROBE_OK=1
+if restart_instance; then
+  if probe "$JAR_NAME" "$SELFTEST"; then PROBE_OK=0; fi
+else
+  echo "ERROR: the restart command failed for $INSTANCE"
+fi
+if [ "$PROBE_OK" = 0 ]; then
   log "deploy green: $JAR_NAME is live on $INSTANCE"
   exit 0
 fi
@@ -309,10 +340,13 @@ if [ "$LIVE_COUNT" -gt 1 ]; then
 fi
 
 rotate_log rollback
-restart_instance
-if probe "$RESTORED" "no"; then
-  log "rollback green: ${RESTORED:-no patchee jar} is live again"
+if restart_instance; then
+  if probe "$RESTORED" "no"; then
+    log "rollback green: ${RESTORED:-no patchee jar} is live again"
+  else
+    echo "ERROR: rollback started but ${RESTORED:-the server} did not load"
+  fi
 else
-  echo "ERROR: rollback started but ${RESTORED:-the server} did not load"
+  echo "ERROR: the rollback restart failed for $INSTANCE"
 fi
 exit 1

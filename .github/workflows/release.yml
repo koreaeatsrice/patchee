@@ -182,6 +182,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production-drop
+    concurrency:
+      group: gtnh-production-drop
+      cancel-in-progress: false
     env:
       GTNH_INSTANCE: ${{ vars.GTNH_INSTANCE || 'GTNH' }}
       GTNH_HOST: ${{ vars.GTNH_HOST || '46.4.120.77' }}
@@ -242,16 +245,24 @@ jobs:
           mods="/home/amp/.ampdata/instances/$inst/Minecraft/mods"
           test -d "$mods" || { echo "::error::$mods is missing"; exit 1; }
           ts=$(date -u +%Y%m%dT%H%M%SZ)
-          # The digest is checked BEFORE the older jar is renamed: a corrupt transfer must
-          # not be able to leave the server without a loadable jar.
-          install -o amp -g amp -m 644 "$src" "$mods/$jar"
-          got=$(sha256sum "$mods/$jar" | cut -d' ' -f1)
+          # The copy is checked while it still has a temporary name, so a bad transfer can
+          # never overwrite or delete the jar that is already live, and a same-name re-run
+          # archives the old file instead of replacing it. The last move is inside one
+          # filesystem, so a boot in the middle can never read half a jar.
+          staged="$mods/.patchee-incoming-$ts.jar"
+          install -o amp -g amp -m 644 "$src" "$staged"
+          got=$(sha256sum "$staged" | cut -d' ' -f1)
           echo "remote $got  $jar"
           if [ "$got" != "$want" ]; then
-            rm -f "$mods/$jar"
-            echo "::error::sha256 mismatch on the dropped file; nothing was archived"
+            rm -f "$staged"
+            echo "::error::sha256 mismatch on the copied file; the live jar was not touched"
             exit 1
           fi
+          if [ -e "$mods/$jar" ]; then
+            mv "$mods/$jar" "$mods/$jar.bak-$ts"
+            echo "archived the live jar with the same name"
+          fi
+          mv "$staged" "$mods/$jar"
           for f in "$mods"/patchee-*.jar; do
             [ -e "$f" ] || continue
             [ "$(basename "$f")" = "$jar" ] && continue
@@ -278,6 +289,12 @@ jobs:
         if: always()
         run: |
           set -u
+          # When the key step failed there is nothing to notify through; say so once rather
+          # than failing a second time.
+          if [ ! -f ~/.ssh/gtnh_drop ]; then
+            echo "no deploy key on this runner; message not sent"
+            exit 0
+          fi
           if [ "${{ job.status }}" = "success" ]; then
             msg="patchee $TAG dropped on GTNH $GTNH_INSTANCE; no restart"
           else
