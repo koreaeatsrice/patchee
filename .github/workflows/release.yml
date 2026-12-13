@@ -297,9 +297,6 @@ jobs:
 
       - name: Notify (no-op when the helper is absent)
         if: always()
-        env:
-          TAG: ${{ needs.prepare.outputs.tag }}
-          GTNH_INSTANCE: ${{ vars.GTNH_INSTANCE || 'GTNH' }}
         run: |
           set -u
           # When the key step failed there is nothing to notify through; say so once rather

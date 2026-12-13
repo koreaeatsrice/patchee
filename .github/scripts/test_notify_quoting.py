@@ -93,6 +93,24 @@ def command_lines(path):
     ]
 
 
+JOB_OF = {"deploy-spt": "deploy", "release": "deploy-prod-drop"}
+
+
+def job_block(path, job):
+    """One job's YAML text: its key to the next top-level job key.
+
+    Used to prove that a variable the notify step reads is set somewhere in
+    scope - on the step or on the job - instead of only in the test's own env.
+    """
+    with open(path, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    start = next(i for i, line in enumerate(lines) if line.rstrip() == "  " + job + ":")
+    for i in range(start + 1, len(lines)):
+        if lines[i].strip() and not lines[i].startswith("    "):
+            return "\n".join(lines[start:i]) + "\n"
+    return "\n".join(lines[start:]) + "\n"
+
+
 def expected_message(workflow, text):
     """The sentence the step builds for a failed run, with text in it."""
     if workflow == "deploy-spt":
@@ -243,10 +261,12 @@ class NotifyQuotingTest(unittest.TestCase):
             ("release", ("TAG", "GTNH_INSTANCE")),
         ):
             with self.subTest(workflow=workflow):
-                header = step_header(WORKFLOWS[workflow])
+                path = WORKFLOWS[workflow]
+                header = step_header(path)
                 self.assertIn("if: always()", header)
+                block = job_block(path, JOB_OF[workflow])
                 for key in keys:
-                    self.assertIn(key + ":", header)
+                    self.assertIn(key + ":", block)
 
     def test_the_two_remote_blocks_do_not_drift(self):
         """The release block is a copy of the deploy one; only comments may differ."""
