@@ -224,8 +224,9 @@ jobs:
           #
           # The message now travels as two words that the remote shell cannot split or expand:
           # its byte length, then its base64. base64 is [A-Za-z0-9+/=] only, so no quoting
-          # survives the trip, and the length is checked on the box so a word that arrives
-          # truncated is refused instead of half-sent. `base64 | tr -d '\n'` is portable, where
+          # survives the trip, and the length word on the box must be plain digits and must
+          # equal the decoded byte count, so a word that arrives truncated or mangled is
+          # refused instead of half-sent. `base64 | tr -d '\n'` is portable, where
           # `base64 -w0` is GNU-only on the runner.
           #
           # A notification is cosmetic. It never changes the run's verdict: a send that fails
@@ -233,14 +234,22 @@ jobs:
           # the deploy result itself is already recorded above and on the box.
           msg_len=$(printf '%s' "$msg" | wc -c | tr -d ' ')
           msg_b64=$(printf '%s' "$msg" | base64 | tr -d '\n')
-          [ -n "$msg_b64" ] || { echo "::error::the notify message encoded to nothing"; exit 1; }
+          # Worst case on this side is that nothing is sent: warn and stop, never fail the run.
+          [ -n "$msg_b64" ] || { echo "::warning::the notify message encoded to nothing; not sent"; exit 0; }
           ssh spt-deploy bash -s -- "$msg_len" "$msg_b64" <<'REMOTE' || true
           set -u
           # GNU coreutils base64 is assumed on the box: the host is pinned in
           # .github/ssh-known-hosts and already needs the same userland for the deploy script.
           command -v base64 >/dev/null 2>&1 \
             || { echo "notify: base64 is missing on this box; message not sent"; exit 0; }
-          want=$(printf '%s' "${1:-}" | tr -cd '0-9')
+          # A length that is not plain digits is a damaged word, not something to repair.
+          case "${1:-}" in
+            ''|*[!0-9]*)
+              echo "notify: the length word is missing or is not a number; not sent"
+              exit 1
+              ;;
+          esac
+          want=$1
           msg=$(printf '%s' "${2:-}" | base64 -d 2>/dev/null) \
             || { echo "notify: the message arrived damaged; not sent"; exit 1; }
           got=$(printf '%s' "$msg" | wc -c | tr -d ' ')
