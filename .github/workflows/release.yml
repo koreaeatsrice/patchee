@@ -185,8 +185,11 @@ jobs:
     concurrency:
       group: gtnh-production-drop
       cancel-in-progress: false
+    # Write, not read: the release this job downloads is still a draft, and GitHub only
+    # serves a draft release's assets to a token with push access. The environment gate,
+    # not the token scope, is what guards this job.
     permissions:
-      contents: read
+      contents: write
     env:
       GTNH_INSTANCE: ${{ vars.GTNH_INSTANCE || 'GTNH' }}
       GTNH_HOST: ${{ vars.GTNH_HOST || '46.4.120.77' }}
@@ -307,7 +310,7 @@ jobs:
           else
             msg="patchee $TAG GTNH drop FAILED; no restart"
           fi
-          ssh gtnh-drop bash -s -- "$msg" <<'REMOTE'
+          ssh gtnh-drop bash -s -- "$msg" <<'REMOTE' || true
           set -u
           msg="$1"
           if [ -x /usr/local/sbin/jsf-ci-notify.sh ]; then

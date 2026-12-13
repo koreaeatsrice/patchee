@@ -10,7 +10,7 @@ means. The release process is [RELEASING.md](RELEASING.md); the tests are [../de
 | `ci.yml` | PR to `main`, push to `main`, manual dispatch | Build, smoke test, release-engine tests, jar attestation. |
 | `deploy-spt.yml` | Push to `main`, manual dispatch | Build, drop the jar on the SPT test instance, restart it only when empty, smoke it, roll back on failure. |
 | `release.yml` | Manual dispatch, tag `v*` | Prepare notes, build the tag, attest the jar, open a draft release, then drop the jar on GTNH behind the `production-drop` environment. |
-| `security.yml` | Push to `main`, weekly cron (`0 6 * * 1`) | Submit the Gradle dependency graph for Dependabot alerts. |
+| `security.yml` | Push/PR to `main`, weekly cron (`0 6 * * 1`) | Submit the Gradle dependency graph for Dependabot alerts. |
 | `dependabot-automerge.yml` | PR event | Enable squash auto-merge for a genuine Dependabot PR. |
 
 The contributor-facing view of the same flow is [CONTRIBUTING.md](../../CONTRIBUTING.md).
@@ -68,9 +68,11 @@ publish anything. After the draft release is created, `publish` also attests the
 `deploy-prod-drop` copies the tagged jar into GTNH's `mods/` folder. The copy is written to `.ci-staging/` next to
 `mods/`, never inside it, because 1.7.10 loads any jar it finds in `mods/` and two jars with the same mod id stop
 the server from starting. Its sha256 is compared with the release asset there, then the older live jar is renamed to
-`.bak-<UTC stamp>` and the checked file is moved into `mods/` in one rename. It does not restart GTNH and it does
+`.bak-<UTC stamp>` and the checked file is moved into `mods/` in one rename; any other live `patchee-*.jar` is
+archived too. It does not restart GTNH and it does
 not touch a player; the owner's AMP schedule owns the restart, and the new jar loads at the next boot. The job runs
-under the `production-drop` environment with `contents: read` only: add required reviewers for that environment in
+under the `production-drop` environment and needs `contents: write` only because the release it downloads is still a
+draft; the environment gate, not the token, is what guards it. Add required reviewers for that environment in
 Settings -> Environments and the job waits for one of them before it copies anything. On a public repository
 environments are free. Until reviewers are added, the job runs unattended.
 
@@ -92,7 +94,8 @@ and then:
    restarts the instance with `ampinstmgr -r`, and waits up to 300 seconds for the recreated log to name the jar
    and print `[SelfTest] result: ... 0 failed`. Because the log is recreated, a line from an earlier boot cannot
    pass the check. The config flag is put back afterwards. When the flag cannot be turned on at all, the run fails
-   and rolls back instead of passing on a copy: the self-test is the gate, so a green run means the patches ran.
+   and rolls back instead of passing on a copy, so a green run from that step means the patches ran. A run that
+   reported `deferred` means only that the jar was dropped and nothing was tested.
 3. on a failed probe it renames the new jar to `.failed-<UTC stamp>`, puts the previous jar back, restarts and
    waits for that jar to load. If someone joined while the failed jar was live, it stops before the restart
    instead and leaves the rollback to a person.

@@ -66,6 +66,18 @@ log() { echo "[spt-deploy] $*"; }
 
 [ -d "$MODS" ] || { echo "ERROR: $MODS does not exist"; exit 1; }
 
+# One exit hook for the whole run: put the self-test flag back if this run changed it, and
+# never leave the staging directory behind.
+CHANGED_FLAG=0
+restore_flag() {
+  if [ "$CHANGED_FLAG" = "1" ] && [ -f "$CFG.ci-bak" ]; then
+    mv -f "$CFG.ci-bak" "$CFG"
+    log "self-test flag restored to false"
+  fi
+  rmdir "$BASE/.ci-staging" 2>/dev/null || true
+}
+trap restore_flag EXIT
+
 # up, down, or unknown. `ampinstmgr status <name>` ignores the name and prints the whole
 # table, so the table is read once, the "Up" column is located from its header, and the
 # exact first column is matched. Only a known marker counts: a tick is up, an empty cell or
@@ -216,7 +228,7 @@ if [ -f "$CFG.ci-bak" ]; then
   log "a previous run left patchee.cfg.ci-bak; restoring it"
   mv -f "$CFG.ci-bak" "$CFG"
 fi
-# A killed run can leave the staged copy behind, and 1.7.10 loads any .jar in mods, dot
+# A killed run can leave a staged copy behind, and 1.7.10 loads any .jar in mods, dot
 # prefix or not.
 for stray in "$MODS"/.patchee-incoming-*.jar; do
   [ -e "$stray" ] || continue
@@ -234,25 +246,26 @@ PLAYERS=$(player_count)
 log "players online: $PLAYERS"
 
 # --- 2. stage the new jar, prove its digest, then swap it in ---------------------
-STAGED="$MODS/.patchee-incoming-$STAMP.jar"
+# The staged copy waits in .ci-staging, next to mods/ and never inside it: 1.7.10 loads
+# any jar it finds in mods/, dot prefix or not, and two jars with the same mod id stop the
+# server from starting. The last step is a rename on the same filesystem.
+STAGE="$BASE/.ci-staging"
+install -d -o amp -g amp -m 755 "$STAGE"
+STAGED="$STAGE/patchee-$STAMP.jar"
 install -o amp -g amp -m 644 "$JAR_SRC" "$STAGED"
 GOT_SHA=$(sha256sum "$STAGED" | cut -d' ' -f1)
 log "staged $JAR_NAME sha256=$GOT_SHA"
 if [ "$GOT_SHA" != "$WANT_SHA" ]; then
   echo "ERROR: sha256 mismatch after the copy, want $WANT_SHA"
-  rm -f "$STAGED"
+  rm -rf "$STAGE"
   exit 1
 fi
-# A jar with the same name may already be live (a re-run of the same build). Keep it as a
-# backup so the rollback still has something to restore, then swap the new one in.
+# Archive before the swap. A boot in the gap runs without patchee, which is survivable;
+# a boot with two patchee jars is not.
 if [ -e "$MODS/$JAR_NAME" ]; then
   mv "$MODS/$JAR_NAME" "$MODS/$JAR_NAME.bak-$STAMP"
   log "archived the live jar with the same name: $JAR_NAME -> $JAR_NAME.bak-$STAMP"
 fi
-mv "$STAGED" "$MODS/$JAR_NAME"
-chown amp:amp "$MODS/$JAR_NAME"
-chmod 644 "$MODS/$JAR_NAME"
-
 while IFS= read -r old; do
   [ -n "$old" ] || continue
   [ "$old" = "$JAR_NAME" ] && continue
@@ -260,6 +273,8 @@ while IFS= read -r old; do
   mv "$MODS/$old" "$MODS/$old.bak-$STAMP"
   log "archived $old -> $old.bak-$STAMP"
 done <<< "$BEFORE"
+mv "$STAGED" "$MODS/$JAR_NAME"
+rmdir "$STAGE" 2>/dev/null || true
 
 LIVE_COUNT=$(cd "$MODS" && ls -1 patchee-*.jar 2>/dev/null | wc -l || true)
 log "live jars after: $LIVE_COUNT"
@@ -282,15 +297,6 @@ if [ "$PLAYERS" != "0" ]; then
 fi
 
 GATE="ok"
-CHANGED_FLAG=0
-restore_flag() {
-  if [ "$CHANGED_FLAG" = "1" ] && [ -f "$CFG.ci-bak" ]; then
-    mv -f "$CFG.ci-bak" "$CFG"
-    log "self-test flag restored to false"
-  fi
-}
-trap restore_flag EXIT
-
 if [ -f "$CFG" ]; then
   if grep -qE '^[[:space:]]*B:runSelfTest=false' "$CFG"; then
     cp -p "$CFG" "$CFG.ci-bak"
