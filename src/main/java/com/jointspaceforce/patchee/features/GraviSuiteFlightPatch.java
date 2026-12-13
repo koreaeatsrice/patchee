@@ -110,8 +110,8 @@ import org.objectweb.asm.tree.VarInsnNode;
  * be zeroed by holding sneak + jump.
  *
  * <p>
- * GraviSuite restores a larger previous motion, so a climb already in progress is
- * damped to a stop over a few ticks, not cut dead. The keyboard field, the player
+ * The store lands after the clamp chain at the join the clamp branches share, so
+ * a climb already in progress is cut in one tick. The keyboard field, the player
  * local and the two key queries are copied from the method's own instructions — no
  * name is guessed. The hover flag is not guessed either: it is the one {@code
  * ILOAD} whose {@code IFEQ} targets the label that the clamp chain's own {@code
