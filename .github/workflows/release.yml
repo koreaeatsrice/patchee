@@ -128,6 +128,10 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      # Scoped to this job: Sigstore needs the OIDC token, and storing the attestation
+      # needs a write token. No other job in this workflow gets either.
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -155,3 +159,174 @@ jobs:
             --notes-file release-assets/RELEASE_NOTES.md \
             --draft \
             --verify-tag
+
+      # A signed statement that this release asset was built by this workflow from this
+      # tag. Check it later with `gh attestation verify <jar> -R koreaeatsrice/patchee`.
+      # actions/attest v4 generates the SLSA provenance predicate itself.
+      - name: Attest the released jar
+        uses: actions/attest@v4
+        with:
+          subject-path: release-assets/*.jar
+
+  # Drops the released jar into the GTNH server's mods folder. DROP ONLY: it never
+  # restarts GTNH and never touches a player. The owner's AMP schedule owns the restart.
+  #
+  # `environment: production-drop` below is the approval gate. Environments are free on a
+  # public repository: Settings -> Environments -> production-drop, then add required
+  # reviewers and an optional wait timer. Until reviewers are added the job runs straight
+  # through, so add them before the first production release.
+  deploy-prod-drop:
+    name: Drop jar on GTNH (no restart)
+    needs: [ prepare, publish ]
+    if: needs.prepare.outputs.dry_run != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production-drop
+    concurrency:
+      group: gtnh-production-drop
+      cancel-in-progress: false
+    # Write, not read: the release this job downloads is still a draft, and GitHub only
+    # serves a draft release's assets to a token with push access. The environment gate,
+    # not the token scope, is what guards this job.
+    permissions:
+      contents: write
+    env:
+      GTNH_INSTANCE: ${{ vars.GTNH_INSTANCE || 'GTNH' }}
+      GTNH_HOST: ${{ vars.GTNH_HOST || '46.4.120.77' }}
+      GTNH_PORT: ${{ vars.GTNH_PORT || '2222' }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download the released jar
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p drop
+          gh release download "$TAG" --repo "${{ github.repository }}" --pattern '*.jar' --dir drop
+          ls -l drop
+          test "$(ls -1 drop/*.jar | wc -l)" = "1"
+
+      - name: Set up the deploy key and the pinned host keys
+        env:
+          GTNH_SSH_KEY: ${{ secrets.GTNH_SSH_KEY || secrets.SPT_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$GTNH_SSH_KEY" > ~/.ssh/gtnh_deploy
+          chmod 600 ~/.ssh/gtnh_deploy
+          # The box's host keys are pinned in the repository, in .github/ssh-known-hosts,
+          # so a wrong host cannot be trusted by accident. SSH is on port 2222; port 22
+          # is closed on this box.
+          cp .github/ssh-known-hosts ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host gtnh-drop
+            HostName $GTNH_HOST
+            Port $GTNH_PORT
+            User root
+            IdentityFile ~/.ssh/gtnh_deploy
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+            BatchMode yes
+          EOF
+          chmod 600 ~/.ssh/config
+
+      - name: Drop the jar and archive the older one
+        id: drop
+        run: |
+          set -euo pipefail
+          JAR=$(basename "$(ls -1 drop/*.jar)")
+          sha=$(sha256sum "drop/$JAR" | cut -d' ' -f1)
+          echo "local  $sha  $JAR"
+          REMOTE_TMP=$(ssh gtnh-drop mktemp -d)
+          echo "tmp=$REMOTE_TMP" >> "$GITHUB_OUTPUT"
+          scp -q "drop/$JAR" "gtnh-drop:$REMOTE_TMP/patchee.jar"
+          ssh gtnh-drop bash -s -- "$GTNH_INSTANCE" "$JAR" "$sha" "$REMOTE_TMP/patchee.jar" <<'REMOTE'
+          set -euo pipefail
+          inst="$1"; jar="$2"; want="$3"; src="$4"
+          base="/home/amp/.ampdata/instances/$inst/Minecraft"
+          mods="$base/mods"
+          test -d "$mods" || { echo "::error::$mods is missing"; exit 1; }
+          ts=$(date -u +%Y%m%dT%H%M%SZ)
+          # Nothing may wait inside mods/: 1.7.10 loads any .jar it finds there, dot prefix
+          # or not, and two jars claiming the same mod id is the one thing that stops the
+          # server from starting. A stray from an interrupted earlier run is swept first.
+          rm -f "$mods"/.patchee-incoming-*.jar
+          stage="$base/.ci-staging"
+          install -d -o amp -g amp -m 755 "$stage"
+          staged="$stage/patchee-$ts.jar"
+          install -o amp -g amp -m 644 "$src" "$staged"
+          got=$(sha256sum "$staged" | cut -d' ' -f1)
+          echo "remote $got  $jar"
+          if [ "$got" != "$want" ]; then
+            rm -f "$staged"
+            echo "::error::sha256 mismatch on the copied file; the live jar was not touched"
+            exit 1
+          fi
+          # Archive before the swap. A boot in the gap runs without patchee, which is
+          # survivable; a boot with two patchee jars is not.
+          if [ -e "$mods/$jar" ]; then
+            mv "$mods/$jar" "$mods/$jar.bak-$ts"
+            echo "archived the live jar with the same name"
+          fi
+          for f in "$mods"/patchee-*.jar; do
+            [ -e "$f" ] || continue
+            mv "$f" "$f.bak-$ts"
+          done
+          mv "$staged" "$mods/$jar"
+          rmdir "$stage" 2>/dev/null || true
+          live=$(ls -1 "$mods"/patchee-*.jar 2>/dev/null | wc -l || true)
+          if [ "$live" != "1" ]; then
+            echo "::error::expected exactly one live patchee jar, found $live"
+            exit 1
+          fi
+          echo "live jars now:"
+          ls -l "$mods"/patchee-*.jar
+          REMOTE
+
+      - name: Remove the staging file from the box
+        if: always()
+        run: |
+          TMP="${{ steps.drop.outputs.tmp }}"
+          if [ -n "$TMP" ]; then
+            ssh gtnh-drop "rm -rf '$TMP'" || true
+          fi
+
+      - name: Notify (no-op when the helper is absent)
+        if: always()
+        run: |
+          set -u
+          # When the key step failed there is nothing to notify through; say so once rather
+          # than failing a second time.
+          if [ ! -f ~/.ssh/gtnh_drop ]; then
+            echo "no deploy key on this runner; message not sent"
+            exit 0
+          fi
+          if [ "${{ job.status }}" = "success" ]; then
+            msg="patchee $TAG dropped on GTNH $GTNH_INSTANCE; no restart"
+          else
+            msg="patchee $TAG GTNH drop FAILED; no restart"
+          fi
+          ssh gtnh-drop bash -s -- "$msg" <<'REMOTE' || true
+          set -u
+          msg="$1"
+          if [ -x /usr/local/sbin/jsf-ci-notify.sh ]; then
+            /usr/local/sbin/jsf-ci-notify.sh "$msg" || echo "notify helper returned non-zero"
+          else
+            echo "jsf-ci-notify.sh is not installed on this box yet; message not sent: $msg"
+          fi
+          REMOTE
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### patchee release drop"
+            echo ""
+            echo "- tag: \`$TAG\`"
+            echo "- instance: \`$GTNH_INSTANCE\` on \`$GTNH_HOST\`"
+            echo "- the server was not restarted; the jar loads on the next boot"
+          } >> "$GITHUB_STEP_SUMMARY"
