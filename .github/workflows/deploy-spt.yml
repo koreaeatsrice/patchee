@@ -218,15 +218,34 @@ jobs:
             exit 0
           fi
           # ssh joins its arguments with single spaces and the remote login shell parses that
-          # line again. Passing "$msg" raw therefore hands the helper only the first word and
-          # runs the rest of the sentence as a command on the box; on 2026-12-12 that showed up
-          # as `see: command not found` with exit 127. The message travels as one base64 word
-          # instead: base64 is [A-Za-z0-9+/=] only, so the remote shell can neither split it nor
-          # expand anything inside it, and the helper gets the exact text back.
-          msg_b64=$(printf '%s' "$msg" | base64 -w0)
-          ssh spt-deploy bash -s -- "$msg_b64" <<'REMOTE'
+          # line again. Passing "$msg" raw therefore handed the helper only the first word and
+          # ran the rest of the sentence as a command on the box; on 2026-12-12 that showed up
+          # as `see: command not found` with exit 127.
+          #
+          # The message now travels as two words that the remote shell cannot split or expand:
+          # its byte length, then its base64. base64 is [A-Za-z0-9+/=] only, so no quoting
+          # survives the trip, and the length is checked on the box so a word that arrives
+          # truncated is refused instead of half-sent. `base64 | tr -d '\n'` is portable, where
+          # `base64 -w0` is GNU-only on the runner.
+          #
+          # A notification is cosmetic. It never changes the run's verdict: a send that fails
+          # says so in this log and the step stays green (hence the `|| true` below), because
+          # the deploy result itself is already recorded above and on the box.
+          msg_len=$(printf '%s' "$msg" | wc -c | tr -d ' ')
+          msg_b64=$(printf '%s' "$msg" | base64 | tr -d '\n')
+          [ -n "$msg_b64" ] || { echo "::error::the notify message encoded to nothing"; exit 1; }
+          ssh spt-deploy bash -s -- "$msg_len" "$msg_b64" <<'REMOTE' || true
           set -u
-          msg=$(printf '%s' "$1" | base64 -d)
+          # GNU coreutils base64 is assumed on the box: the host is pinned in
+          # .github/ssh-known-hosts and already needs the same userland for the deploy script.
+          command -v base64 >/dev/null 2>&1 \
+            || { echo "notify: base64 is missing on this box; message not sent"; exit 0; }
+          want=$(printf '%s' "${1:-}" | tr -cd '0-9')
+          msg=$(printf '%s' "${2:-}" | base64 -d 2>/dev/null) \
+            || { echo "notify: the message arrived damaged; not sent"; exit 1; }
+          got=$(printf '%s' "$msg" | wc -c | tr -d ' ')
+          [ "$want" = "$got" ] \
+            || { echo "notify: the message arrived as $got of $want bytes; not sent"; exit 1; }
           if [ -x /usr/local/sbin/jsf-ci-notify.sh ]; then
             /usr/local/sbin/jsf-ci-notify.sh "$msg" || echo "notify helper returned non-zero"
           else
