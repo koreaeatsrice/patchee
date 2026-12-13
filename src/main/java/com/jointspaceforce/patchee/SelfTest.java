@@ -1399,25 +1399,29 @@ public final class SelfTest {
     // ---- 15. Flight hold altitude (FlightGravity / ChestplateFlight) ------
 
     /**
-     * The flight hold rule: shift + space must write the dimension's own pull, not
-     * {@code 0.0}, or the tick nets {@code -0.08} and sinks. Both chestplates must
-     * read that target from the same constant, and Galacticraft's guard must give a
-     * provider declaring {@code 0.0f} the full {@code 0.08} pull (GalaxySpace's
-     * Jupiter), the Moon's {@code 0.062f} its {@code 0.018}.
+     * The flight hold rule: shift + space floors {@code motionY} at zero. The pure
+     * table answers {@code 0.0}, both patches emit that store, and Galacticraft's
+     * guard must give a provider declaring {@code 0.0f} the full {@code 0.08} pull
+     * (GalaxySpace's Jupiter) and the Moon's {@code 0.062f} its {@code 0.018}.
      *
      * <p>
-     * The Galacticraft rewrite itself is a class-load edit, so the last line only
-     * reports whether it was applied or refused this boot, the same two flags the
-     * boot line reads.
+     * Zero holds because the pull is subtracted <i>after</i> the player has been moved
+     * by {@code motionY}; the old hold wrote the pull at the clamp instead, and the
+     * clamp can only lower the motion, so a leftover pull could still sink the player.
+     *
+     * <p>
+     * Both patches are class-load edits, so the last line reports whether they were
+     * applied or refused this boot, the same flags the boot lines read.
      */
     private void checkFlightHoldAltitude() {
         check(
-            "flight hold target is the pull: chestplate "
+            "flight hold floors motionY at 0.0: chestplate "
                 + ChestplateFlight.hoverVerticalTarget(true, true, true)
                 + ", gravisuite "
                 + GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET,
-            ChestplateFlight.hoverVerticalTarget(true, true, true) == (float) FlightGravity.HOLD_TARGET
-                && GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET == FlightGravity.HOLD_TARGET);
+            ChestplateFlight.hoverVerticalTarget(true, true, true) == 0.0f
+                && ChestplateFlight.HOLD_ALTITUDE_TARGET == 0.0f
+                && GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET == 0.0d);
         check(
             "flight pull: jupiter (0.0f) -> "
                 + FlightGravity.effectivePullFor(0.0f)
@@ -1426,7 +1430,8 @@ public final class SelfTest {
             Math.abs(FlightGravity.effectivePullFor(0.0f) - 0.08d) < 1.0e-9
                 && Math.abs(FlightGravity.effectivePullFor(0.062f) - 0.018d) < 1.0e-9);
         Patchee.LOG.info(
-            "[SelfTest] flight gravity cancel: patched {}, refused {}",
+            "[SelfTest] flight hold: chestplate hold injected {}, gravity cancel patched {}, refused {}",
+            ChestplateFlight.holdPatched(),
             FlightGravity.patched(),
             FlightGravity.refused());
     }

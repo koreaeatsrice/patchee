@@ -50,43 +50,28 @@ class FlightGravityJupiterTest {
     }
 
     @Test
-    void aNegativeDeclarationIsServedTheFullPull() {
-        // fcmpl/ifle sends anything not above zero down the same branch.
-        assertEquals(0.08d, FlightGravity.effectivePullFor(-0.5f), EPSILON);
+    void aNegativeDeclarationIsServedStockMinusItsGravity() {
+        // The formula is unconditional: 0.08 - gravity for every declaration, so a
+        // provider that declares a negative number is served a pull larger than 0.08.
+        assertEquals(0.58d, FlightGravity.effectivePullFor(-0.5f), EPSILON);
         assertEquals(0.08d, FlightGravity.effectivePullFor(-0.0f), EPSILON);
     }
 
+    /**
+     * The hold is a store of zero, not a value copied from the pull: one tick moves
+     * the player by {@code motionY} and only then subtracts the pull, so zero is the
+     * one written value that holds altitude. The old edit wrote the pull at the clamp,
+     * which climbs, and the clamp could only lower the motion, so a leftover pull
+     * could still sink the player.
+     */
     @Test
-    void theHoldTargetIsTheStockPull() {
-        assertEquals(0.08d, FlightGravity.HOLD_TARGET, 0.0d);
-        assertEquals(
-            FlightGravity.STOCK_GRAVITY,
-            FlightGravity.HOLD_TARGET,
-            0.0d,
-            "the hold target must be the pull itself, so one tick nets zero");
-    }
-
-    @Test
-    void theHoldTargetMatchesAZeroGravityProvider() {
-        // Jupiter: what the hold writes is exactly what the tick subtracts.
-        assertEquals(
-            FlightGravity.HOLD_TARGET,
-            FlightGravity.effectivePullFor(0.0f),
-            0.0d,
-            "on a 0.0f provider the hold must cancel the pull exactly");
-        assertEquals(
-            (float) FlightGravity.HOLD_TARGET,
-            ChestplateFlight.hoverVerticalTarget(true, true, true),
-            "the chestplate hold must read the same constant");
-        assertEquals(
-            (float) FlightGravity.HOLD_TARGET,
-            ChestplateFlight.HOLD_ALTITUDE_TARGET,
-            "the IC2 patch writes this field");
-        assertEquals(
-            FlightGravity.HOLD_TARGET,
-            GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET,
-            0.0d,
-            "the GraviSuite patch writes its own field, from the same constant");
+    void theHoldIsZeroOnEveryPlanet() {
+        assertEquals(0.0f, ChestplateFlight.hoverVerticalTarget(true, true, true), "the IC2 hold value");
+        assertEquals(0.0f, ChestplateFlight.HOLD_ALTITUDE_TARGET, "the IC2 patch writes this field");
+        assertEquals(0.0d, GraviSuiteFlightPatch.HOLD_ALTITUDE_TARGET, 0.0d, "the GraviSuite patch writes its own field");
+        // The hold does not depend on the pull, so it is the same on Jupiter as anywhere:
+        // the pull is what the patch cancels, and it is still 0.08 there.
+        assertEquals(FlightGravity.STOCK_GRAVITY, FlightGravity.effectivePullFor(0.0f), 0.0d);
     }
 
     @Test

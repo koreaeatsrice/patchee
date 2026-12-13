@@ -94,21 +94,35 @@ import org.objectweb.asm.tree.VarInsnNode;
  *
  * <pre>
  * v = -0.2d; // stock, untouched
- * if (isJumpKeyDown(player)) v = 0.08d; // &lt;- inserted last, so it wins
+ * if (isJumpKeyDown(player)) v = 0.0d; // &lt;- inserted last, so it wins
  * </pre>
  *
- * Sneak alone keeps the stock sink, sneak + jump overrides it with
- * {@value #HOLD_ALTITUDE_TARGET}, and the clamp then targets level flight: the
- * suit writes {@code motionY}, {@code moveEntityWithHeading} subtracts the pull
- * and multiplies by {@code 0.98}, so {@code 0.08 - 0.08} nets zero, while a
- * {@code 0.0} target would net {@code -0.08} a tick and sink. GraviSuite still
- * restores a larger previous motion, so a climb already in progress is damped to
- * a stop over a few ticks, not cut dead. The keyboard field and the player local
- * are copied from the method's own instructions — no name is guessed. The branch adds no
- * {@code GOTO}, no new label and no new frame: its {@code IFEQ} jumps to the
- * sneak branch's own join label, which already carries a frame. Sitting after
- * the store also keeps the sneak-clamp shape intact, so a second pass still finds
- * the site.
+ * Sneak alone keeps the stock sink; sneak + jump caps the tick's target at zero.
+ * Zero is the only per-tick displacement that holds: one tick moves the player by
+ * {@code motionY} and only then subtracts the pull and multiplies by
+ * {@code 0.98}, so the clamp's target <i>is</i> the displacement.
+ *
+ * <p>
+ * This item keeps that capped-target form rather than the outright
+ * {@code motionY = 0} store the IC2 patch uses, and the reason is geometry, not
+ * intent: in this method the clamp branches' join label (offset 475) is also the
+ * label the {@code if (hover)} at offset 329 jumps to, so there is <b>no</b>
+ * instruction inside the hover block after both clamp paths. A store placed after
+ * that label would also run with hover off — zeroing {@code motionY} in ordinary
+ * jetpack flight — and a store placed before it would run only on the path where
+ * {@code oldMotionY > motionY}. So the clamp target is the only honest place for
+ * this class: a store outside the block would also fire with hover off — and this
+ * {@code static useJetpack} is shared with ordinary jetpack flight — while one
+ * inside would fire on only one clamp path.
+ *
+ * <p>
+ * GraviSuite restores a larger previous motion, so a climb already in progress is
+ * damped to a stop over a few ticks, not cut dead. The keyboard field and the
+ * player local are copied from the method's own instructions — no name is
+ * guessed. The branch adds no {@code GOTO}, no new label and no new frame: its
+ * {@code IFEQ} jumps to the sneak branch's own join label, which already carries a
+ * frame. Sitting after the store also keeps the sneak-clamp shape intact, so a
+ * second pass still finds the site.
  *
  * <p>
  * <b>3. Ground guard.</b> The method ends (offsets 499-549) by clearing
@@ -244,18 +258,21 @@ public final class GraviSuiteFlightPatch {
     public static final double SNEAK_CLAMP = -0.2d;
 
     /**
-     * The shift + space hold target: {@value FlightGravity#STOCK_GRAVITY}, the
-     * dimension's own pull, not {@code 0.0}.
+     * The shift + space value written into the hover clamp local: {@code 0.0d}.
      *
      * <p>
-     * One tick writes {@code motionY}, moves the player by it, subtracts the pull
-     * and multiplies by {@code 0.98}. A {@code 0.0} target would net
-     * {@code -0.08} every tick and sink; writing the pull nets
-     * {@code 0.08 - 0.08 = 0.0} and holds altitude in every dimension. On
-     * GalaxySpace's Jupiter the provider declares {@code 0.0f}, and Galacticraft's
-     * guard serves it the full pull, so the same value holds there.
+     * The clamp target <i>is</i> the tick's displacement, because one tick moves the
+     * player by {@code motionY} and only then subtracts the pull and multiplies by
+     * {@code 0.98}. So zero is the value that holds, and the earlier
+     * {@code 0.08} target climbed 1.6 blocks a second.
+     *
+     * <p>
+     * This class keeps the capped-target form (the store lands in the sneak-taken
+     * block, before its join label) because its clamp join label is also the hover
+     * block's end; see the class doc. IC2's class takes an outright
+     * {@code motionY = 0.0d} store instead.
      */
-    public static final double HOLD_ALTITUDE_TARGET = FlightGravity.STOCK_GRAVITY;
+    public static final double HOLD_ALTITUDE_TARGET = 0.0d;
 
     /** How many hover-clamp sites a healthy class has. */
     public static final int SITE_COUNT = 1;
@@ -759,7 +776,7 @@ public final class GraviSuiteFlightPatch {
      *
      * <pre>
      * v = -0.2d; // stock, untouched
-     * if (isJumpKeyDown(player)) v = 0.08d; // hold, so it wins
+     * if (isJumpKeyDown(player)) v = 0.0d; // hold, so it wins
      * </pre>
      *
      * <p>
@@ -793,7 +810,7 @@ public final class GraviSuiteFlightPatch {
      *
      * <pre>
      * v = -0.2d; // stock, untouched
-     * if (isJumpKeyDown(player)) v = 0.08d; // &lt;- appended, so it wins
+     * if (isJumpKeyDown(player)) v = 0.0d; // &lt;- appended, so it wins
      * </pre>
      *
      * The {@code IFEQ} jumps to the sneak branch's own join label, so no
