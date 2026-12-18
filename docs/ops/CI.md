@@ -22,7 +22,7 @@ The contributor-facing view of the same flow is [CONTRIBUTING.md](../../CONTRIBU
 |---|---|
 | `Build & Format` | Validates the wrapper, sets up JDK 17 and JDK 25, runs `./gradlew build --no-daemon`, uploads `build/libs/*.jar` excluding `-dev` and `-sources`. |
 | `Server smoke test (self-test must pass)` | Builds a throwaway server in `run/server`, writes `config/patchee.cfg` with `runSelfTest=true`, boots `./gradlew runServer` under a 900-second timeout, waits for `[SelfTest] result:`, then greps the expected lines and `0 failed`. |
-| `Release Engine Tests` | `python3 -m unittest -v test_release` in `.github/scripts`. |
+| `Release Engine Tests` | `python3 -m unittest -v` over `test_release`, `test_notify_quoting` and `test_spt_probe` in `.github/scripts`. |
 | `Attest release jar` | `actions/attest` over the jar artifact this run uploaded, signed through the job's own `id-token`. Skipped on a pull request opened from a fork, which has a read-only token. |
 
 
@@ -116,13 +116,14 @@ Forge test instance. The AMP instance named `SPT` is a Tarkov server and has no 
 
 Two jobs. `actionlint` downloads actionlint 1.7.12 and verifies its sha256 before running it over the workflow
 files. `zizmor` runs zizmor 1.33.1 through the pinned `zizmor-action` with online audits off (offline audits
-only). Both jobs are required checks on `main`.
+only). Both jobs are required checks on `main` once the manual post-merge branch-protection step is applied.
 
 ## `security.yml`
 
 Submits the Gradle dependency graph with `gradle/actions/dependency-submission` so Dependabot alerts have data. It
-is skipped on pull requests. CodeQL is deliberately absent: it needs GitHub Advanced Security on private
-repositories, and the workflow comment says so.
+is skipped on pull requests. CodeQL is not configured in this workflow: it runs through GitHub's default CodeQL
+setup on this public repository, which produces the `Analyze (java-kotlin)` and `Analyze (actions)` checks that
+branch protection requires.
 
 ## Dependabot
 
@@ -135,9 +136,9 @@ from the pull request. It enables squash auto-merge only when the pull request a
 repository is this repository and the branch starts with `dependabot/`. It does not bypass CI; auto-merge waits
 for the required checks.
 
-Branch protection on `main` requires these pull-request checks: `Build & Format`, `Server smoke test (self-test
-must pass)`, `Release Engine Tests`, `Attest release jar`, `actionlint`, `zizmor`, `Analyze (java-kotlin)` and
-`Analyze (actions)`. Push-only jobs are not required.
+Branch protection on `main` is applied as a manual post-merge step and requires these pull-request checks:
+`Build & Format`, `Server smoke test (self-test must pass)`, `Release Engine Tests`, `Attest release jar`,
+`actionlint`, `zizmor`, `Analyze (java-kotlin)` and `Analyze (actions)`. Push-only jobs are not required.
 
 All actions are pinned to full commit SHAs, and Dependabot keeps them fresh. Dependabot updates have a 7-day
 cooldown.

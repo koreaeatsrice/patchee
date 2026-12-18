@@ -91,8 +91,8 @@ Write the fix as a normal commit. Do not rewrite history to make a finding disap
 
 ## Merge
 
-`main` requires the pull-request checks, and a local guard blocks `gh pr merge`. Merge through the REST API with
-the reviewed head SHA pinned:
+Once the manual post-merge branch-protection step is applied, `main` requires the pull-request checks. A local
+guard blocks `gh pr merge`. Merge through the REST API with the reviewed head SHA pinned:
 
 ```sh
 gh api -X PUT repos/koreaeatsrice/patchee/pulls/<n>/merge \

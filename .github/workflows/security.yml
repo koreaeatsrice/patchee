@@ -15,8 +15,9 @@ concurrency:
   group: security-${{ github.ref }}
   cancel-in-progress: true
 
-# NOTE: CodeQL code scanning needs GitHub Advanced Security on private
-# repositories, so it is intentionally not enabled here. The security stack is:
+# NOTE: CodeQL is not configured in this workflow. It runs through GitHub's
+# default CodeQL setup on this public repository, which produces the
+# Analyze (java-kotlin) and Analyze (actions) checks. The stack in this file is:
 # Dependabot alerts (enabled) + the dependency-graph submission below + the
 # weekly grouped Dependabot updates from .github/dependabot.yml.
 jobs:

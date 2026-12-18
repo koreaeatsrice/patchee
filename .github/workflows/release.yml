@@ -207,9 +207,10 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
           mkdir -p drop
-          gh release download "$TAG" --repo "${{ github.repository }}" --pattern '*.jar' --dir drop
+          gh release download "$TAG" --repo "$REPO" --pattern '*.jar' --dir drop
           ls -l drop
           test "$(find drop -maxdepth 1 -name '*.jar' -type f | wc -l)" = "1"
 
