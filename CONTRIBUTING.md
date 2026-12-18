@@ -17,8 +17,9 @@ release dispatch -> release.yml (notes, tag, jar, attest, draft release, GTNH dr
    the release engine parses them.
 2. Open the pull request against `main` with the usual three sections and the
    AI-GENERATED banner. `ci.yml` runs on it: Build & Format, the server smoke test, the
-   release-engine tests, and a jar attestation. All of them must pass; the attestation job
-   is skipped on a pull request opened from a fork, which gets a read-only token.
+   release-engine tests, and a jar attestation. `lint.yml` runs actionlint and zizmor on
+   the same pull request. All of them must pass; the attestation job is skipped on a pull
+   request opened from a fork, which gets a read-only token.
 3. Two independent reviewers, then a squash-merge pinned to the reviewed head. `main`
    is the only long-lived branch; there is no staging branch.
 4. The merge is a push to `main`, so `ci.yml` runs again on it and `deploy-spt.yml`

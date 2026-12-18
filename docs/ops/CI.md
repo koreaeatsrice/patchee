@@ -3,13 +3,14 @@
 For a maintainer who needs to know what runs on a push, a PR, a tag or a schedule, and which log lines a failure
 means. The release process is [RELEASING.md](RELEASING.md); the tests are [../dev/TESTING.md](../dev/TESTING.md).
 
-## The five workflows
+## The six workflows
 
 | File | Trigger | Purpose |
 |---|---|---|
 | `ci.yml` | PR to `main`, push to `main`, manual dispatch | Build, smoke test, release-engine tests, jar attestation. |
 | `deploy-spt.yml` | Push to `main`, manual dispatch | Build, drop the jar on the SPT test instance, restart it only when empty, smoke it, roll back on failure. |
 | `release.yml` | Manual dispatch, tag `v*` | Prepare notes, build the tag, attest the jar, open a draft release, then drop the jar on GTNH behind the `production-drop` environment. |
+| `lint.yml` | PR to `main`, push to `main`, manual dispatch | actionlint syntax and shell checks plus zizmor security checks over the workflow files. |
 | `security.yml` | Push/PR to `main`, weekly cron (`0 6 * * 1`) | Submit the Gradle dependency graph for Dependabot alerts. |
 | `dependabot-automerge.yml` | PR event | Enable squash auto-merge for a genuine Dependabot PR. |
 
@@ -21,7 +22,7 @@ The contributor-facing view of the same flow is [CONTRIBUTING.md](../../CONTRIBU
 |---|---|
 | `Build & Format` | Validates the wrapper, sets up JDK 17 and JDK 25, runs `./gradlew build --no-daemon`, uploads `build/libs/*.jar` excluding `-dev` and `-sources`. |
 | `Server smoke test (self-test must pass)` | Builds a throwaway server in `run/server`, writes `config/patchee.cfg` with `runSelfTest=true`, boots `./gradlew runServer` under a 900-second timeout, waits for `[SelfTest] result:`, then greps the expected lines and `0 failed`. |
-| `Release Engine Tests` | `python3 -m unittest -v test_release` in `.github/scripts`. |
+| `Release Engine Tests` | `python3 -m unittest -v` over `test_release`, `test_notify_quoting` and `test_spt_probe` in `.github/scripts`. |
 | `Attest release jar` | `actions/attest` over the jar artifact this run uploaded, signed through the job's own `id-token`. Skipped on a pull request opened from a fork, which has a read-only token. |
 
 
@@ -111,11 +112,18 @@ The script that does the work on the box is `.github/scripts/spt-deploy.sh`; the
 the `spt-deploy-log` artifact. The instance is the variable `SPT_INSTANCE`, default `PatcheeTest01`, which is the
 Forge test instance. The AMP instance named `SPT` is a Tarkov server and has no Minecraft folder.
 
+## `lint.yml`
+
+Two jobs. `actionlint` downloads actionlint 1.7.12 and verifies its sha256 before running it over the workflow
+files. `zizmor` runs zizmor 1.33.1 through the pinned `zizmor-action` with online audits off (offline audits
+only). Both jobs are required checks on `main` once the manual post-merge branch-protection step is applied.
+
 ## `security.yml`
 
 Submits the Gradle dependency graph with `gradle/actions/dependency-submission` so Dependabot alerts have data. It
-is skipped on pull requests. CodeQL is deliberately absent: it needs GitHub Advanced Security on private
-repositories, and the workflow comment says so.
+is skipped on pull requests. CodeQL is not configured in this workflow: it runs through GitHub's default CodeQL
+setup on this public repository, which produces the `Analyze (java-kotlin)` and `Analyze (actions)` checks that
+branch protection requires.
 
 ## Dependabot
 
@@ -123,8 +131,17 @@ repositories, and the workflow comment says so.
 Gradle ecosystem is intentionally off: Dependabot cannot resolve the GTNH / RetroFuturaGradle toolchain and would
 only produce failing runs.
 
-`dependabot-automerge.yml` enables squash auto-merge when the actor, author and branch all identify Dependabot. It
-does not bypass CI; auto-merge waits for the required checks.
+`dependabot-automerge.yml` runs on `pull_request`, not `pull_request_target`, and never checks out or runs code
+from the pull request. It enables squash auto-merge only when the pull request author is Dependabot, the head
+repository is this repository and the branch starts with `dependabot/`. It does not bypass CI; auto-merge waits
+for the required checks.
+
+Branch protection on `main` is applied as a manual post-merge step and requires these pull-request checks:
+`Build & Format`, `Server smoke test (self-test must pass)`, `Release Engine Tests`, `Attest release jar`,
+`actionlint`, `zizmor`, `Analyze (java-kotlin)` and `Analyze (actions)`. Push-only jobs are not required.
+
+All actions are pinned to full commit SHAs, and Dependabot keeps them fresh. Dependabot updates have a 7-day
+cooldown.
 
 ## When a job fails
 

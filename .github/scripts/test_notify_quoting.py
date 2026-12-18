@@ -155,6 +155,7 @@ class NotifyQuotingTest(unittest.TestCase):
             "HOME": self.home,
             "INSTANCE": "PatcheeTest01",
             "OUTCOME": "failed",
+            "JOB_STATUS": "failure",
             "TAG": "v1.0.0",
             "GTNH_INSTANCE": "GTNH",
             "RECORDER": self.recorder,
@@ -164,9 +165,7 @@ class NotifyQuotingTest(unittest.TestCase):
         return env
 
     def run_step(self, workflow, **extra_env):
-        script = notify_script(WORKFLOWS[workflow]).replace(
-            "${{ job.status }}", "failure"
-        )
+        script = notify_script(WORKFLOWS[workflow])
         proc = subprocess.run(
             ["bash", "-e", "-c", script],
             env=self.env(**extra_env),
@@ -258,7 +257,7 @@ class NotifyQuotingTest(unittest.TestCase):
         """Without if: always() the step never runs in the one case it exists for."""
         for workflow, keys in (
             ("deploy-spt", ("OUTCOME", "JAR")),
-            ("release", ("TAG", "GTNH_INSTANCE")),
+            ("release", ("TAG", "GTNH_INSTANCE", "JOB_STATUS")),
         ):
             with self.subTest(workflow=workflow):
                 path = WORKFLOWS[workflow]

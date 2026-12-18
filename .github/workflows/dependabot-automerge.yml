@@ -1,18 +1,29 @@
 name: Dependabot Auto-merge
 
+# What this workflow runs, in plain English:
+#   - on a pull request: if Dependabot opened it from a branch in this repository,
+#     turn on squash auto-merge for that pull request.
+#   - it never checks out or runs code from the pull request.
+#
+# It uses pull_request, not pull_request_target: GitHub blocks pull_request_target
+# on public repositories unless an Actions event policy allows it, and a
+# pull_request run gets the write token it needs from the permissions below.
+
 on:
-  pull_request_target:
+  pull_request:
     types: [ opened, synchronize, reopened ]
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   automerge:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/')
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == github.event.pull_request.head.repo.full_name && startsWith(github.head_ref, 'dependabot/')
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: Enable auto-merge (squash)
         run: gh pr merge "$PR_NUMBER" --squash --auto --repo "$REPO"
