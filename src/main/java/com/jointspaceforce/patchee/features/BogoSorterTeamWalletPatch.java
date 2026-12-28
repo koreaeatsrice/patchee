@@ -129,17 +129,12 @@ public final class BogoSorterTeamWalletPatch {
             return unexpected("the class bytes could not be read: " + unreadable, original);
         }
 
-        MethodNode target = null;
-        int found = 0;
-        for (MethodNode method : node.methods) {
-            if (METHOD_NAME.equals(method.name) && METHOD_DESC.equals(method.desc)) {
-                target = method;
-                found++;
-            }
-        }
-        if (found != 1) {
+        MethodNode target = MethodLookup.find(node, METHOD_NAME, METHOD_DESC);
+        if (target == null) {
             return unexpected(
-                "found " + found + " method(s) named " + METHOD_NAME + METHOD_DESC + ", expected exactly 1",
+                "found no unique method " + METHOD_NAME
+                    + METHOD_DESC
+                    + " (expected that name, or the only method with that descriptor)",
                 original);
         }
 

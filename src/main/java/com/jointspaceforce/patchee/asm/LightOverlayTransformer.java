@@ -14,12 +14,13 @@ import com.jointspaceforce.patchee.features.LightOverlayThreshold;
  *
  * <p>
  * What it does is exactly what a hand patch of {@code NotEnoughItems-*.jar}
- * does: the two hardcoded comparison constants inside
- * {@code codechicken.nei.moboverlay.MobOverlayScan$Column.getSpawnMode(int)} are
- * rewritten to the configured light level + 1. Nothing is injected into the
- * method and no method is added, so the class's stack map frames stay valid and
- * NEI's own code keeps running unchanged — see {@link LightOverlayPatch} for the
- * byte-level detail.
+ * does: the two hardcoded comparison constants inside the one method of
+ * {@code codechicken.nei.moboverlay.MobOverlayScan$Column} that carries both
+ * comparisons ({@code getSpawnMode(int)} in NEI 2.8.176-GTNH,
+ * {@code computeSpawnMode(int)} in 2.8.178-GTNH) are rewritten to the
+ * configured light level + 1. Nothing is injected into the method and no method
+ * is added, so the class's stack map frames stay valid and NEI's own code keeps
+ * running unchanged — see {@link LightOverlayPatch} for the byte-level detail.
  *
  * <p>
  * A failure that reaches the transformer is reported at ERROR and the class is
@@ -109,7 +110,7 @@ public class LightOverlayTransformer implements IClassTransformer {
             default:
                 LOG.error(
                     "[LightOverlay] {} does not have the NEI shape this patch knows — NEI left exactly as it ships. "
-                        + "Expected exactly one of each comparison pattern, both inside getSpawnMode(int); "
+                        + "Expected exactly one of each comparison pattern, both inside the same method; "
                         + "the file is most likely a different NEI version.",
                     TARGET_CLASS);
                 return original;

@@ -319,14 +319,12 @@ public final class BootsJumpBoostPatch {
         method.instructions.remove(site);
     }
 
-    /** The one {@code playerJumps(LivingJumpEvent)} method. */
+    /**
+     * The one {@code playerJumps(LivingJumpEvent)} method: the expected name, or the
+     * only method with that descriptor after a rename.
+     */
     private static MethodNode findTarget(ClassNode node) {
-        for (MethodNode method : node.methods) {
-            if (METHOD_NAME.equals(method.name) && METHOD_DESC.equals(method.desc)) {
-                return method;
-            }
-        }
-        return null;
+        return MethodLookup.find(node, METHOD_NAME, METHOD_DESC);
     }
 
     /** The previous instruction that is more than a label or line number. */

@@ -339,19 +339,23 @@ class SuperTankRealJarTest {
                 + "the carried Super Tank or Super Chest item");
     }
 
-    /** The jar's {@code ItemMachines.onUpdate}, or a failure naming the jar and the missing method. */
+    /**
+     * The jar's {@code ItemMachines.onUpdate}, or the only method with that
+     * descriptor, or a failure naming the jar and the missing method. Production
+     * jars carry the SRG name {@code func_77663_a}.
+     */
     private static MethodNode onUpdate(ClassNode node, String jar) {
-        for (MethodNode method : node.methods) {
-            if ("onUpdate".equals(method.name) && ON_UPDATE_DESC.equals(method.desc)) {
-                return method;
-            }
+        MethodNode method = MethodLookup.find(node, "onUpdate", ON_UPDATE_DESC);
+        if (method != null) {
+            return method;
         }
         return fail(
             jar + ": "
                 + ITEM_MACHINES_CLASS
                 + " has no onUpdate"
                 + ON_UPDATE_DESC
-                + " method - the Super Tank fix would find nothing to mirror");
+                + " method and no single method with that descriptor (the SRG name is accepted too) - "
+                + "the Super Tank fix would find nothing to mirror");
     }
 
     /** The class node from the jar, reading code (only debug info is skipped). */
@@ -372,7 +376,9 @@ class SuperTankRealJarTest {
     /** Everything the assertions read, collected in one pass over the method. */
     private static final class Facts {
 
-        /** One entry per addPotionEffect call, holding the receiver's owner class. */
+        /**
+         * One entry per addPotionEffect (func_70690_d in production SRG jars) call, holding the receiver's owner class.
+         */
         final List<String> potionCalls = new ArrayList<String>();
 
         /** Integer constants from SIPUSH/BIPUSH/LDC and LDC'd longs that fit an int. */
@@ -410,7 +416,8 @@ class SuperTankRealJarTest {
                     facts.instanceOf.add(((TypeInsnNode) insn).desc);
                 } else if (insn instanceof MethodInsnNode) {
                     MethodInsnNode call = (MethodInsnNode) insn;
-                    if ("addPotionEffect".equals(call.name)) {
+                    // GT dev jars name it addPotionEffect; production jars carry the SRG name func_70690_d.
+                    if ("addPotionEffect".equals(call.name) || "func_70690_d".equals(call.name)) {
                         facts.potionCalls.add(call.owner);
                     }
                 } else if (insn instanceof FieldInsnNode) {
