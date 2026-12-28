@@ -29,6 +29,7 @@ import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FrameNode;
+import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.LdcInsnNode;
@@ -701,6 +702,31 @@ class GraviSuiteFlightPatchTest {
     }
 
     @Test
+    void patchesARenamedUseJetpackWithTheSameDescriptor() {
+        byte[] original = renameMethod(
+            graviClass(GraviSuiteFlightPatch.ASCENT_CEILING_CONSTANT, 0.2d),
+            "renamedUseJetpack");
+        GraviSuiteFlightPatch.Result result = GraviSuiteFlightPatch.apply(original, true, true, true);
+
+        assertEquals(GraviSuiteFlightPatch.State.PATCHED, result.state(), result.detail());
+        assertEquals(2, result.sites());
+        assertTrue(result.holdApplied());
+        assertTrue(result.guardApplied());
+        assertTrue(GraviSuiteFlightPatch.hasGuardHook(methodByDesc(result.bytes())));
+    }
+
+    @Test
+    void refusesTwoMethodsSharingTheDescriptorWhenTheNameIsGone() {
+        byte[] original = withSecondSameDescriptor(
+            renameMethod(graviClass(GraviSuiteFlightPatch.ASCENT_CEILING_CONSTANT, 0.2d), "renamedUseJetpack"),
+            "secondUseJetpack");
+        GraviSuiteFlightPatch.Result result = GraviSuiteFlightPatch.apply(original, true, true, true);
+
+        assertEquals(GraviSuiteFlightPatch.State.UNEXPECTED_SHAPE, result.state(), result.detail());
+        assertSame(original, result.bytes());
+    }
+
+    @Test
     void refusesAClassThatIsNotGraviSuites() {
         byte[] renamed = rename(
             graviClass(GraviSuiteFlightPatch.ASCENT_CEILING_CONSTANT, 0.2d),
@@ -871,6 +897,46 @@ class GraviSuiteFlightPatchTest {
             }
         }
         throw new AssertionError("no useJetpack in " + bytes.length + " bytes");
+    }
+
+    private static MethodNode methodByDesc(byte[] bytes) {
+        for (MethodNode method : read(bytes).methods) {
+            if (GraviSuiteFlightPatch.METHOD_DESC.equals(method.desc)) {
+                return method;
+            }
+        }
+        throw new AssertionError("no method with descriptor " + GraviSuiteFlightPatch.METHOD_DESC);
+    }
+
+    private static byte[] renameMethod(byte[] bytes, String newName) {
+        ClassNode node = read(bytes);
+        for (MethodNode method : node.methods) {
+            if (GraviSuiteFlightPatch.METHOD_NAME.equals(method.name)
+                && GraviSuiteFlightPatch.METHOD_DESC.equals(method.desc)) {
+                method.name = newName;
+            }
+        }
+        ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        return writer.toByteArray();
+    }
+
+    private static byte[] withSecondSameDescriptor(byte[] bytes, String name) {
+        ClassNode node = read(bytes);
+        MethodNode second = new MethodNode(
+            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+            name,
+            GraviSuiteFlightPatch.METHOD_DESC,
+            null,
+            null);
+        second.instructions.add(new InsnNode(Opcodes.ICONST_0));
+        second.instructions.add(new InsnNode(Opcodes.IRETURN));
+        second.maxStack = 1;
+        second.maxLocals = 2;
+        node.methods.add(second);
+        ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        return writer.toByteArray();
     }
 
     private static byte[] rename(byte[] bytes, String internalName) {

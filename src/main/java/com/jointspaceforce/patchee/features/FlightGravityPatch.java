@@ -340,14 +340,12 @@ public final class FlightGravityPatch {
         return null;
     }
 
-    /** The one {@code getGravityForEntity(Entity)} method. */
+    /**
+     * The one {@code getGravityForEntity(Entity)} method: the expected name, or the
+     * only method with that descriptor after a rename.
+     */
     private static MethodNode findTarget(ClassNode node) {
-        for (MethodNode method : node.methods) {
-            if (METHOD_NAME.equals(method.name) && METHOD_DESC.equals(method.desc)) {
-                return method;
-            }
-        }
-        return null;
+        return MethodLookup.find(node, METHOD_NAME, METHOD_DESC);
     }
 
     /** The next instruction that is more than a label, line number or frame. */

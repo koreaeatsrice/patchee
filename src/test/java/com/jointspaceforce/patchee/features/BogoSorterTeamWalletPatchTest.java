@@ -23,6 +23,7 @@ import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FrameNode;
+import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.util.Textifier;
 import org.objectweb.asm.util.TraceMethodVisitor;
@@ -338,12 +339,28 @@ class BogoSorterTeamWalletPatchTest {
     }
 
     @Test
-    void unexpectedShapeWhenTheMethodNameIsWrong() {
+    void renamesTheOneOldReadWhenTheMethodNameIsGone() {
         byte[] original = wrongMethodName();
         BogoSorterTeamWalletPatch.Result result = BogoSorterTeamWalletPatch
             .apply(original, new ResourceLoader(teamSettings(false, true)));
 
-        assertEquals(BogoSorterTeamWalletPatch.State.UNEXPECTED_SHAPE, result.state());
+        assertEquals(BogoSorterTeamWalletPatch.State.PATCHED, result.state(), result.detail());
+        assertNotSame(original, result.bytes());
+        MethodNode patched = method(result.bytes(), "somethingElse", BogoSorterTeamWalletPatch.METHOD_DESC);
+        List<FieldInsnNode> fields = teamSettingsReads(patched);
+        assertEquals(1, fields.size());
+        assertEquals(BogoSorterTeamWalletPatch.NEW_FIELD, fields.get(0).name);
+    }
+
+    @Test
+    void unexpectedShapeWhenTwoMethodsShareTheDescriptorAndTheNameIsGone() {
+        byte[] original = withSecondSameDescriptor(
+            renameTargetMethod(stockTarget(), "somethingElse"),
+            "secondCanUseTeamWallet");
+        BogoSorterTeamWalletPatch.Result result = BogoSorterTeamWalletPatch
+            .apply(original, new ResourceLoader(teamSettings(false, true)));
+
+        assertEquals(BogoSorterTeamWalletPatch.State.UNEXPECTED_SHAPE, result.state(), result.detail());
         assertSame(original, result.bytes());
     }
 
@@ -503,6 +520,37 @@ class BogoSorterTeamWalletPatchTest {
             }
         }
         throw new AssertionError("missing method " + name + desc);
+    }
+
+    private static byte[] renameTargetMethod(byte[] bytes, String newName) {
+        ClassNode node = read(bytes);
+        for (MethodNode method : node.methods) {
+            if (BogoSorterTeamWalletPatch.METHOD_NAME.equals(method.name)
+                && BogoSorterTeamWalletPatch.METHOD_DESC.equals(method.desc)) {
+                method.name = newName;
+            }
+        }
+        ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        return writer.toByteArray();
+    }
+
+    private static byte[] withSecondSameDescriptor(byte[] bytes, String name) {
+        ClassNode node = read(bytes);
+        MethodNode second = new MethodNode(
+            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+            name,
+            BogoSorterTeamWalletPatch.METHOD_DESC,
+            null,
+            null);
+        second.instructions.add(new InsnNode(Opcodes.ICONST_0));
+        second.instructions.add(new InsnNode(Opcodes.IRETURN));
+        second.maxStack = 1;
+        second.maxLocals = 1;
+        node.methods.add(second);
+        ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        return writer.toByteArray();
     }
 
     private static List<FieldInsnNode> teamSettingsReads(MethodNode method) {

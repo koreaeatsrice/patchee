@@ -1,12 +1,17 @@
 package com.jointspaceforce.patchee.features;
 
+import java.util.List;
+
 /**
  * The F7 light-overlay byte patch: NEI's two hardcoded comparison constants,
  * rewritten in place.
  *
  * <p>
  * Since NEI 2.8.174-GTNH the overlay logic lives in
- * {@code codechicken.nei.moboverlay.MobOverlayScan$Column.getSpawnMode(int)}.
+ * {@code codechicken.nei.moboverlay.MobOverlayScan$Column}. NEI 2.8.176-GTNH
+ * calls the method {@code getSpawnMode(int)}; 2.8.178-GTNH renamed it
+ * {@code computeSpawnMode(int)}. The two comparisons stay together in that one
+ * method body, which this patch finds by bytecode shape rather than by name.
  * 2.8.172-GTNH and 2.8.173-GTNH kept the same two comparisons in
  * {@code codechicken.nei.WorldOverlayRenderer#getSpawnMode(Chunk, int, int, int)}.
  * Inside it NEI compares a block-light value and a sky-light value against a
@@ -35,10 +40,10 @@ package com.jointspaceforce.patchee.features;
  *
  * <p>
  * It is deliberately suspicious: the class must parse, both patterns must occur
- * exactly once, both sites must sit inside the code of
- * {@code getSpawnMode(int)}, an already-patched class is recognised and reported
- * as such, and any other shape leaves the bytes completely untouched. Pure byte
- * arrays in, byte arrays out: no game needed to test it.
+ * exactly once, both sites must sit in the same method body (any method name or
+ * descriptor), an already-patched class is recognised and reported as such, and
+ * any other shape leaves the bytes completely untouched. Pure byte arrays in,
+ * byte arrays out: no game needed to test it.
  */
 public final class LightOverlayPatch {
 
@@ -51,7 +56,7 @@ public final class LightOverlayPatch {
     /** How many sites a healthy NEI class has. */
     public static final int SITE_COUNT = 2;
 
-    /** The NEI class this patch edits; NEI 2.8.174-GTNH moved getSpawnMode here. */
+    /** The NEI class this patch edits; NEI 2.8.174-GTNH moved the overlay logic here. */
     public static final String TARGET_CLASS = "codechicken.nei.moboverlay.MobOverlayScan$Column";
 
     /** What {@link #apply} found and did. */
@@ -92,9 +97,10 @@ public final class LightOverlayPatch {
 
     /**
      * Rewrite NEI's two comparison constants to {@code constant}, or leave the
-     * class alone and say why. Both sites must sit inside
-     * {@code getSpawnMode(int)}, so the same byte sequence in an unrelated method
-     * is not touched.
+     * class alone and say why. Both sites must sit in the same method body (any
+     * method name; NEI 2.8.176-GTNH calls it {@code getSpawnMode(int)},
+     * 2.8.178-GTNH {@code computeSpawnMode(int)}), so the same byte sequence in
+     * an unrelated method is not touched.
      *
      * @param original NEI's class bytes as the loader sees them
      * @param constant the comparison constant NEI should use
@@ -104,17 +110,13 @@ public final class LightOverlayPatch {
             return new Result(State.UNEXPECTED_SHAPE, new byte[0]);
         }
         byte operand = (byte) constant;
-        int[] code = ClassCodeRange.codeFor(original, "getSpawnMode", "(I)B");
+        List<int[]> code = ClassCodeRange.codeRanges(original);
         int block = indexOf(original, BLOCK_LIGHT_SITE, 0);
         int sky = indexOf(original, SKY_LIGHT_SITE, 0);
-        boolean oneOfEach = code != null && block >= 0
-            && sky >= 0
-            && block >= code[0]
-            && block < code[1]
-            && sky >= code[0]
-            && sky < code[1]
+        boolean oneOfEach = block >= 0 && sky >= 0
             && indexOf(original, BLOCK_LIGHT_SITE, block + 1) < 0
-            && indexOf(original, SKY_LIGHT_SITE, sky + 1) < 0;
+            && indexOf(original, SKY_LIGHT_SITE, sky + 1) < 0
+            && ClassCodeRange.rangeContainingBoth(code, block, sky) != null;
         if (oneOfEach) {
             byte[] patched = original.clone();
             patched[block + 1] = operand;
@@ -125,14 +127,10 @@ public final class LightOverlayPatch {
         byte[] patchedSky = { (byte) 0x10, operand, (byte) 0xA1 };
         int patchedBlockAt = indexOf(original, patchedBlock, 0);
         int patchedSkyAt = indexOf(original, patchedSky, 0);
-        boolean alreadyPatched = code != null && patchedBlockAt >= 0
-            && patchedSkyAt >= 0
-            && patchedBlockAt >= code[0]
-            && patchedBlockAt < code[1]
-            && patchedSkyAt >= code[0]
-            && patchedSkyAt < code[1]
+        boolean alreadyPatched = patchedBlockAt >= 0 && patchedSkyAt >= 0
             && indexOf(original, patchedBlock, patchedBlockAt + 1) < 0
-            && indexOf(original, patchedSky, patchedSkyAt + 1) < 0;
+            && indexOf(original, patchedSky, patchedSkyAt + 1) < 0
+            && ClassCodeRange.rangeContainingBoth(code, patchedBlockAt, patchedSkyAt) != null;
         return new Result(alreadyPatched ? State.ALREADY_PATCHED : State.UNEXPECTED_SHAPE, original);
     }
 

@@ -613,14 +613,12 @@ public final class ChestplateFlightPatch {
         return text.toString();
     }
 
-    /** The one {@code useJetpack(EntityPlayer, boolean)} method. */
+    /**
+     * The one {@code useJetpack(EntityPlayer, boolean)} method: the expected name, or
+     * the only method with that descriptor after a rename.
+     */
     private static MethodNode findTarget(ClassNode node) {
-        for (MethodNode method : node.methods) {
-            if (METHOD_NAME.equals(method.name) && METHOD_DESC.equals(method.desc)) {
-                return method;
-            }
-        }
-        return null;
+        return MethodLookup.find(node, METHOD_NAME, METHOD_DESC);
     }
 
     /** How many {@code (double) 0.6f} literals the method carries. */

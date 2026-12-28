@@ -18,11 +18,13 @@ import org.objectweb.asm.Opcodes;
  *
  * <p>
  * The patch may only ever rewrite the operand of the two {@code bipush 8}
- * instructions inside NEI's {@code getSpawnMode(int)}. These tests build real
- * class files with ASM and pin that: exactly two operands change, everything
- * else is byte-identical, a patch that cannot be applied leaves the class
- * untouched, running it twice does nothing the second time, and the same byte
- * patterns in unrelated methods are never touched.
+ * instructions inside the one method that carries both comparisons. The method
+ * is located by bytecode shape, not by name: NEI 2.8.176-GTNH calls it
+ * {@code getSpawnMode(int)} and 2.8.178-GTNH calls it {@code computeSpawnMode(int)}.
+ * These tests build real class files with ASM and pin that: exactly two operands
+ * change, everything else is byte-identical, a patch that cannot be applied
+ * leaves the class untouched, running it twice does nothing the second time, and
+ * the same byte patterns in unrelated methods are never touched.
  */
 class LightOverlayPatchTest {
 
@@ -30,7 +32,10 @@ class LightOverlayPatchTest {
 
     private static final String SPAWN_MODE_DESC = "(I)B";
 
-    /** A real class file whose {@code getSpawnMode(int)B} carries both sites. */
+    /**
+     * A real class file whose spawn-mode method (named {@code getSpawnMode}) carries both sites; the patch finds it by
+     * shape.
+     */
     private static byte[] spawnModeClass(int blockOperand, int skyOperand, int blockSites) {
         ClassWriter cw = begin("fixtures/Synthetic");
         MethodVisitor mv = cw
@@ -60,7 +65,40 @@ class LightOverlayPatchTest {
         return cw.toByteArray();
     }
 
-    /** A class whose {@code getSpawnMode(int)B} carries the block site only. */
+    /**
+     * NEI 2.8.178 carries the same two sites in {@code computeSpawnMode(int)B}, preceded by a
+     * {@code bipush 8; istore 2} threshold that is not a site.
+     */
+    private static byte[] computeSpawnModeClass(int blockOperand, int skyOperand) {
+        ClassWriter cw = begin("fixtures/Synthetic2178");
+        MethodVisitor mv = cw
+            .visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "computeSpawnMode", "(I)B", null, null);
+        mv.visitCode();
+        mv.visitIntInsn(Opcodes.BIPUSH, 8);
+        mv.visitVarInsn(Opcodes.ISTORE, 2);
+        Label notCandidate = new Label();
+        Label skyLow = new Label();
+        mv.visitVarInsn(Opcodes.ILOAD, 0);
+        mv.visitIntInsn(Opcodes.BIPUSH, blockOperand);
+        mv.visitJumpInsn(Opcodes.IF_ICMPGE, notCandidate);
+        mv.visitVarInsn(Opcodes.ILOAD, 0);
+        mv.visitIntInsn(Opcodes.BIPUSH, skyOperand);
+        mv.visitJumpInsn(Opcodes.IF_ICMPLT, skyLow);
+        mv.visitInsn(Opcodes.ICONST_1);
+        mv.visitInsn(Opcodes.IRETURN);
+        mv.visitLabel(skyLow);
+        mv.visitInsn(Opcodes.ICONST_2);
+        mv.visitInsn(Opcodes.IRETURN);
+        mv.visitLabel(notCandidate);
+        mv.visitInsn(Opcodes.ICONST_0);
+        mv.visitInsn(Opcodes.IRETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    /** A class whose spawn-mode method (named {@code getSpawnMode}) carries the block site only. */
     private static byte[] spawnModeWithoutSkySite() {
         ClassWriter cw = begin("fixtures/HalfSpawn");
         MethodVisitor mv = cw
@@ -81,7 +119,7 @@ class LightOverlayPatchTest {
         return cw.toByteArray();
     }
 
-    /** A class with two unrelated methods that carry the patterns and no {@code getSpawnMode}. */
+    /** A class with two unrelated methods that carry the patterns; no single method carries both. */
     private static byte[] unrelatedMethodsClass(int operand) {
         ClassWriter cw = begin("fixtures/Unrelated");
         addUnrelatedMethod(cw, "alpha", operand);
@@ -91,8 +129,8 @@ class LightOverlayPatchTest {
     }
 
     /**
-     * A class with one pattern of each kind, each in its own unrelated method, and no
-     * {@code getSpawnMode}. Only the code-range gate can reject this shape.
+     * A class with one pattern of each kind, each in its own unrelated method. No method carries
+     * both, so only the code-range gate can reject this shape.
      */
     private static byte[] splitUnrelatedMethodsClass(int operand) {
         ClassWriter cw = begin("fixtures/SplitUnrelated");
@@ -190,11 +228,32 @@ class LightOverlayPatchTest {
         // the input must never be modified in place
         assertEquals(8, original[block + 1]);
         assertEquals(8, original[sky + 1]);
-        // and the difference must be exactly two bytes, both inside the method body
+        // and the difference must be exactly two bytes, both inside the same method body
         assertEquals(LightOverlayPatch.SITE_COUNT, changedBytes(original, result.bytes()));
-        int[] code = ClassCodeRange.codeFor(original, SPAWN_MODE, SPAWN_MODE_DESC);
-        assertTrue(code != null && block >= code[0] && block < code[1]);
-        assertTrue(sky >= code[0] && sky < code[1]);
+        assertTrue(ClassCodeRange.rangeContainingBoth(ClassCodeRange.codeRanges(original), block, sky) != null);
+    }
+
+    @Test
+    void patchesARenamedComputeSpawnModeMethodLikeNei2178() {
+        byte[] original = computeSpawnModeClass(8, 8);
+        // Pin the fixture: the class really carries one of each pattern, and the leading
+        // bipush 8; istore 2 threshold adds no third match.
+        assertEquals(1, count(original, LightOverlayPatch.BLOCK_LIGHT_SITE));
+        assertEquals(1, count(original, LightOverlayPatch.SKY_LIGHT_SITE));
+        byte[] before = original.clone();
+
+        LightOverlayPatch.Result result = LightOverlayPatch.apply(original, 1);
+
+        assertEquals(LightOverlayPatch.State.PATCHED, result.state());
+        assertNotSame(original, result.bytes());
+        // the input must never be modified in place
+        assertArrayEquals(before, original);
+        // and the difference must be exactly two bytes
+        assertEquals(LightOverlayPatch.SITE_COUNT, changedBytes(original, result.bytes()));
+
+        LightOverlayPatch.Result twice = LightOverlayPatch.apply(result.bytes(), 1);
+        assertEquals(LightOverlayPatch.State.ALREADY_PATCHED, twice.state());
+        assertSame(result.bytes(), twice.bytes());
     }
 
     @Test
@@ -250,7 +309,9 @@ class LightOverlayPatchTest {
         LightOverlayPatch.Result result = LightOverlayPatch.apply(garbage, 1);
         assertEquals(LightOverlayPatch.State.UNEXPECTED_SHAPE, result.state());
         assertSame(garbage, result.bytes());
-        assertNull(ClassCodeRange.codeFor(garbage, SPAWN_MODE, SPAWN_MODE_DESC));
+        assertTrue(
+            ClassCodeRange.codeRanges(garbage)
+                .isEmpty());
     }
 
     @Test
@@ -266,17 +327,19 @@ class LightOverlayPatchTest {
     }
 
     /**
-     * One block-light pattern and one sky-light pattern, each in a different method and no
-     * {@code getSpawnMode}. The exactly-once rule alone would accept this; only the code-range
-     * gate rejects it, so this case fails if that gate is removed.
+     * One block-light pattern and one sky-light pattern, each in a different method. The
+     * exactly-once rule alone would accept this; only the code-range gate rejects it, so this case
+     * fails if that gate is removed.
      */
     @Test
     void onePatternPerUnrelatedMethodIsNotPatched() {
         byte[] original = splitUnrelatedMethodsClass(8);
-        // Pin the fixture: exactly one of each pattern, and the target method is absent.
+        // Pin the fixture: exactly one of each pattern, and no single method carries both.
         assertEquals(1, count(original, LightOverlayPatch.BLOCK_LIGHT_SITE));
         assertEquals(1, count(original, LightOverlayPatch.SKY_LIGHT_SITE));
-        assertNull(ClassCodeRange.codeFor(original, SPAWN_MODE, SPAWN_MODE_DESC));
+        int block = LightOverlayPatch.indexOf(original, LightOverlayPatch.BLOCK_LIGHT_SITE, 0);
+        int sky = LightOverlayPatch.indexOf(original, LightOverlayPatch.SKY_LIGHT_SITE, 0);
+        assertNull(ClassCodeRange.rangeContainingBoth(ClassCodeRange.codeRanges(original), block, sky));
 
         LightOverlayPatch.Result result = LightOverlayPatch.apply(original, 1);
         assertEquals(LightOverlayPatch.State.UNEXPECTED_SHAPE, result.state());

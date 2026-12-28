@@ -18,10 +18,12 @@ import cpw.mods.fml.relauncher.Side;
  * NEI's overlay marks blocks whose block light is below a hardcoded threshold
  * (comparison constant {@code 8}: block light 0-7 is marked, block light 8 or
  * more is not). The owner wants marks only on blocks with no block light
- * (block light 0). The value is a literal inside a private method
- * ({@code codechicken.nei.moboverlay.MobOverlayScan$Column#getSpawnMode(int)},
- * NEI 2.8.174-GTNH) with no config key, no server sync and no hook, so the only way
- * to change it is to change that literal.
+ * (block light 0). The value is a literal inside one private method of
+ * {@code codechicken.nei.moboverlay.MobOverlayScan$Column}
+ * (2.8.176-GTNH {@code getSpawnMode(int)}, 2.8.178-GTNH
+ * {@code computeSpawnMode(int)}; located by bytecode shape) with no config key,
+ * no server sync and no hook, so the only way to change it is to change that
+ * literal.
  *
  * <p>
  * That is done by {@link com.jointspaceforce.patchee.asm.LightOverlayTransformer},

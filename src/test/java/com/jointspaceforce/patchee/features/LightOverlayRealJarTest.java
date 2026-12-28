@@ -35,17 +35,19 @@ import org.objectweb.asm.util.CheckClassAdapter;
 import com.jointspaceforce.patchee.asm.LightOverlayTransformer;
 
 /**
- * Proves the F7 light-overlay patch against a real NEI 2.8.176-GTNH jar.
+ * Proves the F7 light-overlay patch against a real NEI 2.8.176-GTNH or 2.8.178-GTNH jar.
  *
  * <p>
- * NEI moved {@code getSpawnMode} out of {@code codechicken.nei.WorldOverlayRenderer}
- * into {@code codechicken.nei.moboverlay.MobOverlayScan$Column}. This test reads
- * that class from the jar, checks it carries exactly the two comparison sites
- * the patch expects, applies the patch, and proves the result differs by exactly
- * two operands and still parses and loads. It also drives the real class
- * transformer over the stock bytes, so the name gate and the patch are tested
- * together, and it checks the old {@code WorldOverlayRenderer} target no longer
- * carries the patterns.
+ * NEI moved the overlay logic out of {@code codechicken.nei.WorldOverlayRenderer}
+ * into {@code codechicken.nei.moboverlay.MobOverlayScan$Column}. NEI 2.8.176-GTNH
+ * calls the method {@code getSpawnMode(int)}; 2.8.178-GTNH renamed it
+ * {@code computeSpawnMode(int)}. This test finds the method by bytecode shape, not by
+ * name: it reads the class from the jar, walks every method's instructions, requires
+ * exactly one method to carry the two comparison sites the patch expects, applies the
+ * patch, and proves the result differs by exactly two operands and still parses and
+ * loads. It also drives the real class transformer over the stock bytes, so the class
+ * name gate and the patch are tested together, and it checks the old
+ * {@code WorldOverlayRenderer} target no longer carries the patterns.
  *
  * <p>
  * The main proof pins the settings itself, so it never depends on the local
@@ -59,11 +61,6 @@ class LightOverlayRealJarTest {
 
     /** Set to a real NEI jar to run these checks; the class is skipped otherwise. */
     static final String REAL_JAR_ENV = "PATCHEE_NEI_JAR";
-
-    /** NEI's overlay method; its descriptor is {@code (I)B} in 2.8.176-GTNH. */
-    private static final String SPAWN_MODE_NAME = "getSpawnMode";
-
-    private static final String SPAWN_MODE_DESC = "(I)B";
 
     private static final String TARGET_ENTRY = LightOverlayPatch.TARGET_CLASS.replace('.', '/') + ".class";
 
@@ -125,8 +122,9 @@ class LightOverlayRealJarTest {
                 jar + ": patched operand at " + position + " must be the applied constant");
         }
 
-        // Method-body proof: the two sites sit inside getSpawnMode(int), not just anywhere in the file.
-        int[] stockJumps = sitesInSpawnMode(stock, jar, LightOverlayThreshold.NEI_DEFAULT_CONSTANT);
+        // Method-body proof: both sites sit in one method body (getSpawnMode(int) in 2.8.176-GTNH,
+        // computeSpawnMode(int) in 2.8.178-GTNH), found by shape rather than by name.
+        int[] stockJumps = sitesInOneMethod(stock, jar, LightOverlayThreshold.NEI_DEFAULT_CONSTANT);
         assertEquals(
             Opcodes.IF_ICMPGE,
             stockJumps[0],
@@ -135,7 +133,7 @@ class LightOverlayRealJarTest {
             Opcodes.IF_ICMPLT,
             stockJumps[1],
             jar + ": the second bipush 8 must be followed by if_icmplt (the sky-light boundary)");
-        int[] patchedJumps = sitesInSpawnMode(patched, jar, constant);
+        int[] patchedJumps = sitesInOneMethod(patched, jar, constant);
         assertEquals(stockJumps[0], patchedJumps[0], jar + ": the block-light jump must not change");
         assertEquals(stockJumps[1], patchedJumps[1], jar + ": the sky-light jump must not change");
 
@@ -220,7 +218,7 @@ class LightOverlayRealJarTest {
         boolean hasSpawnMode = false;
         for (Method method : declared) {
             Class<?>[] parameters = method.getParameterTypes();
-            if (SPAWN_MODE_NAME.equals(method.getName()) && parameters.length == 1 && parameters[0] == int.class) {
+            if (parameters.length == 1 && parameters[0] == int.class && method.getReturnType() == byte.class) {
                 hasSpawnMode = true;
                 break;
             }
@@ -229,9 +227,7 @@ class LightOverlayRealJarTest {
             hasSpawnMode,
             jar + ": patched "
                 + LightOverlayPatch.TARGET_CLASS
-                + " has no "
-                + SPAWN_MODE_NAME
-                + "(int) among "
+                + " has no declared method with descriptor (I)B among "
                 + declared.length
                 + " declared methods");
         assertSame(loader, loaded.getClassLoader(), jar + ": the patched class must come from the throwaway loader");
@@ -306,50 +302,56 @@ class LightOverlayRealJarTest {
     }
 
     /**
-     * Walks {@code getSpawnMode(int)} and returns the opcode that follows each of the two
-     * {@code bipush} comparison guards, in order, after asserting each operand is
-     * {@code expectedOperand}.
+     * Walks every method of the class and returns the opcode that follows each of the two
+     * {@code bipush} comparison guards, in order, after asserting exactly one method carries the
+     * sites and each operand is {@code expectedOperand}. No method name or descriptor is matched.
      */
-    private static int[] sitesInSpawnMode(byte[] bytes, String jar, int expectedOperand) {
+    private static int[] sitesInOneMethod(byte[] bytes, String jar, int expectedOperand) {
         ClassNode node = classNode(bytes, jar);
-        MethodNode method = null;
-        for (MethodNode candidate : node.methods) {
-            if (SPAWN_MODE_NAME.equals(candidate.name) && SPAWN_MODE_DESC.equals(candidate.desc)) {
-                method = candidate;
-                break;
-            }
-        }
-        if (method == null) {
-            return fail(
-                jar + ": no "
-                    + SPAWN_MODE_NAME
-                    + SPAWN_MODE_DESC
-                    + " in "
-                    + LightOverlayPatch.TARGET_CLASS
-                    + " - the light-overlay sites cannot be checked");
-        }
+        MethodNode methodWithSites = null;
         List<Integer> operands = new ArrayList<Integer>();
         List<Integer> jumps = new ArrayList<Integer>();
-        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
-            if (!(insn instanceof IntInsnNode) || insn.getOpcode() != Opcodes.BIPUSH) {
-                continue;
+        int methodsWithSites = 0;
+        for (MethodNode candidate : node.methods) {
+            List<Integer> candidateOperands = new ArrayList<Integer>();
+            List<Integer> candidateJumps = new ArrayList<Integer>();
+            for (AbstractInsnNode insn = candidate.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+                if (!(insn instanceof IntInsnNode) || insn.getOpcode() != Opcodes.BIPUSH) {
+                    continue;
+                }
+                // Labels, line numbers and frames are nodes too; skip them to the next real instruction.
+                AbstractInsnNode next = insn.getNext();
+                while (next != null && next.getOpcode() < 0) {
+                    next = next.getNext();
+                }
+                if (next instanceof JumpInsnNode
+                    && (next.getOpcode() == Opcodes.IF_ICMPGE || next.getOpcode() == Opcodes.IF_ICMPLT)) {
+                    candidateOperands.add(Integer.valueOf(((IntInsnNode) insn).operand));
+                    candidateJumps.add(Integer.valueOf(next.getOpcode()));
+                }
             }
-            // Labels, line numbers and frames are nodes too; skip them to the next real instruction.
-            AbstractInsnNode next = insn.getNext();
-            while (next != null && next.getOpcode() < 0) {
-                next = next.getNext();
+            if (!candidateOperands.isEmpty()) {
+                methodsWithSites++;
+                methodWithSites = candidate;
+                operands = candidateOperands;
+                jumps = candidateJumps;
             }
-            if (next instanceof JumpInsnNode
-                && (next.getOpcode() == Opcodes.IF_ICMPGE || next.getOpcode() == Opcodes.IF_ICMPLT)) {
-                operands.add(Integer.valueOf(((IntInsnNode) insn).operand));
-                jumps.add(Integer.valueOf(next.getOpcode()));
-            }
+        }
+        if (methodsWithSites != 1) {
+            return fail(
+                jar + ": expected exactly one method in "
+                    + LightOverlayPatch.TARGET_CLASS
+                    + " to carry bipush comparison guards, found "
+                    + methodsWithSites
+                    + " - the light-overlay sites cannot be checked");
         }
         assertEquals(
             LightOverlayPatch.SITE_COUNT,
             operands.size(),
             jar + ": "
-                + SPAWN_MODE_NAME
+                + LightOverlayPatch.TARGET_CLASS
+                + "."
+                + methodWithSites.name
                 + " must have exactly "
                 + LightOverlayPatch.SITE_COUNT
                 + " bipush comparison guards, found "
@@ -360,7 +362,7 @@ class LightOverlayRealJarTest {
             assertEquals(
                 Integer.valueOf(expectedOperand),
                 operand,
-                jar + ": comparison operand in " + SPAWN_MODE_NAME + " must be " + expectedOperand);
+                jar + ": comparison operand in " + methodWithSites.name + " must be " + expectedOperand);
         }
         return new int[] { jumps.get(0)
             .intValue(),
@@ -384,16 +386,19 @@ class LightOverlayRealJarTest {
     private static String neiJar() {
         String jar = System.getenv(REAL_JAR_ENV);
         if (jar == null) {
-            throw new IllegalStateException(REAL_JAR_ENV + " must name a real NEI 2.8.176-GTNH jar file, was unset");
+            throw new IllegalStateException(
+                REAL_JAR_ENV + " must name a real NEI 2.8.176-GTNH or 2.8.178-GTNH jar file, was unset");
         }
         if (jar.trim()
             .isEmpty()) {
             throw new IllegalStateException(
-                REAL_JAR_ENV + " is set but blank; it must name a real NEI 2.8.176-GTNH jar file");
+                REAL_JAR_ENV + " is set but blank; it must name a real NEI 2.8.176-GTNH or 2.8.178-GTNH jar file");
         }
         if (!Files.isRegularFile(Paths.get(jar))) {
             throw new IllegalStateException(
-                REAL_JAR_ENV + " must name a real NEI 2.8.176-GTNH jar file, was: " + jar + " (no such file)");
+                REAL_JAR_ENV + " must name a real NEI 2.8.176-GTNH or 2.8.178-GTNH jar file, was: "
+                    + jar
+                    + " (no such file)");
         }
         return jar;
     }

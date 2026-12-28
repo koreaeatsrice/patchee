@@ -1,22 +1,29 @@
 package com.jointspaceforce.patchee.features;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /**
- * Finds the byte range of one method's {@code Code} attribute inside a raw
- * class file.
+ * Finds the byte ranges of methods' {@code Code} attributes inside a raw class
+ * file.
  *
  * <p>
  * {@link LightOverlayPatch} edits two opcodes by offset. Those offsets must be
- * inside NEI's {@code getSpawnMode(int)} method body, not merely somewhere in
- * the class file, so this parser walks the class structure by hand — magic
- * number, constant pool, fields, then methods — and returns the
- * {@code [codeStart, codeEnd)} offsets of the matching method's code array.
+ * inside the same method body, not merely somewhere in the class file, so this
+ * parser walks the class structure by hand — magic number, constant pool,
+ * interfaces, fields, then methods — and returns the {@code [codeStart, codeEnd)}
+ * offsets of every non-abstract, non-native method that carries a {@code Code}
+ * attribute, in class-file order. It finds methods by structure alone, not by
+ * name: NEI 2.8.176-GTNH calls the overlay method
+ * {@code getSpawnMode(int)} and 2.8.178-GTNH calls it
+ * {@code computeSpawnMode(int)}.
  *
  * <p>
- * It never throws and never logs. Anything that does not parse cleanly, an
- * absent method, or an abstract/native method (which has no code) returns
- * {@code null}, and the caller then leaves the class untouched.
+ * It never throws and never logs. Null bytes or anything that does not parse
+ * cleanly returns an empty list; abstract and native methods (which have no
+ * code) are skipped, and the caller then leaves the class untouched.
  */
 final class ClassCodeRange {
 
@@ -27,23 +34,23 @@ final class ClassCodeRange {
     private ClassCodeRange() {}
 
     /**
-     * The code array offsets of {@code methodName}{@code descriptor}, or {@code null} when the
-     * class cannot be parsed, the method is absent, or it is abstract or native.
+     * The {@code [codeStart, codeEnd)} offsets of every non-abstract, non-native method's {@code Code}
+     * attribute, in class-file order; an empty list when the class cannot be parsed or has no code.
      *
-     * @return {@code {codeStart, codeEnd}} byte offsets into {@code classBytes}
+     * @return a list of {@code {codeStart, codeEnd}} byte offsets into {@code classBytes}, never null
      */
-    static int[] codeFor(byte[] classBytes, String methodName, String descriptor) {
-        if (classBytes == null || methodName == null || descriptor == null) {
-            return null;
+    static List<int[]> codeRanges(byte[] classBytes) {
+        if (classBytes == null) {
+            return Collections.emptyList();
         }
         try {
             if (classBytes.length < 10) {
-                return null;
+                return Collections.emptyList();
             }
             if (u1(classBytes, 0) != 0xCA || u1(classBytes, 1) != 0xFE
                 || u1(classBytes, 2) != 0xBA
                 || u1(classBytes, 3) != 0xBE) {
-                return null;
+                return Collections.emptyList();
             }
             int pos = 8; // magic(4) + minor(2) + major(2)
 
@@ -92,7 +99,7 @@ final class ClassCodeRange {
                         pos += 3;
                         break;
                     default:
-                        return null;
+                        return Collections.emptyList();
                 }
             }
 
@@ -110,44 +117,57 @@ final class ClassCodeRange {
 
             int methodsCount = u2(classBytes, pos);
             pos += 2;
+            List<int[]> ranges = new ArrayList<int[]>();
             for (int i = 0; i < methodsCount; i++) {
                 int access = u2(classBytes, pos);
-                int nameIndex = u2(classBytes, pos + 2);
-                int descriptorIndex = u2(classBytes, pos + 4);
                 int attributesCount = u2(classBytes, pos + 6);
                 pos += 8;
-                boolean matches = methodName.equals(utf8(utf8, nameIndex))
-                    && descriptor.equals(utf8(utf8, descriptorIndex));
-                if (matches && (access & (ACC_ABSTRACT | ACC_NATIVE)) != 0) {
-                    return null;
-                }
+                boolean hasCode = (access & (ACC_ABSTRACT | ACC_NATIVE)) == 0;
                 for (int a = 0; a < attributesCount; a++) {
                     int attributeNameIndex = u2(classBytes, pos);
                     int attributeLength = u4AsInt(classBytes, pos + 2);
                     int body = pos + 6;
                     require(classBytes, body, attributeLength);
-                    if (matches && "Code".equals(utf8(utf8, attributeNameIndex))) {
+                    if ("Code".equals(utf8(utf8, attributeNameIndex))) {
                         // max_stack(2) + max_locals(2) + code_length(4) must all be present.
                         if (attributeLength < 8) {
-                            return null;
+                            return Collections.emptyList();
                         }
                         int codeLength = u4AsInt(classBytes, body + 4);
                         if (codeLength < 0 || codeLength > attributeLength - 8) {
-                            return null;
+                            return Collections.emptyList();
                         }
                         int codeStart = body + 8;
                         require(classBytes, codeStart, codeLength);
-                        return new int[] { codeStart, codeStart + codeLength };
+                        if (hasCode) {
+                            ranges.add(new int[] { codeStart, codeStart + codeLength });
+                        }
                     }
                     pos = body + attributeLength;
                 }
             }
-            return null;
+            return ranges;
         } catch (RuntimeException malformed) {
             // Malformed or truncated bytes (ArrayIndexOutOfBoundsException included):
             // the caller leaves the class untouched.
+            return Collections.emptyList();
+        }
+    }
+
+    /**
+     * The one code range that contains both {@code first} and {@code second}, or {@code null} when
+     * {@code ranges} is null or no single range contains both offsets.
+     */
+    static int[] rangeContainingBoth(List<int[]> ranges, int first, int second) {
+        if (ranges == null) {
             return null;
         }
+        for (int[] range : ranges) {
+            if (range != null && first >= range[0] && first < range[1] && second >= range[0] && second < range[1]) {
+                return range;
+            }
+        }
+        return null;
     }
 
     /** Skips one field or method entry without its attributes' bodies: access, name, descriptor, attributes. */

@@ -32,6 +32,7 @@ import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FrameNode;
+import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.LdcInsnNode;
@@ -301,6 +302,27 @@ class FlightGravityPatchTest {
     }
 
     @Test
+    void patchesARenamedGetGravityForEntityWithTheSameDescriptor() {
+        byte[] original = renameMethod(worldUtil(false), "computeGravityForEntity");
+        FlightGravityPatch.Result result = FlightGravityPatch.apply(original);
+
+        assertEquals(FlightGravityPatch.State.PATCHED, result.state(), result.detail());
+        assertEquals(1, result.sites());
+        assertTrue(FlightGravityPatch.hasHook(methodByDesc(result.bytes())));
+    }
+
+    @Test
+    void refusesTwoMethodsSharingTheDescriptorWhenTheNameIsGone() {
+        byte[] original = withSecondSameDescriptor(
+            renameMethod(worldUtil(false), "computeGravityForEntity"),
+            "secondGravityForEntity");
+        FlightGravityPatch.Result result = FlightGravityPatch.apply(original);
+
+        assertEquals(FlightGravityPatch.State.UNEXPECTED_SHAPE, result.state(), result.detail());
+        assertSame(original, result.bytes());
+    }
+
+    @Test
     void emptyOrNullBytesAreRefused() {
         assertEquals(
             FlightGravityPatch.State.UNEXPECTED_SHAPE,
@@ -461,6 +483,46 @@ class FlightGravityPatchTest {
             }
         }
         throw new AssertionError("no " + FlightGravityPatch.METHOD_NAME + " in " + bytes.length + " bytes");
+    }
+
+    private static MethodNode methodByDesc(byte[] bytes) {
+        for (MethodNode method : read(bytes).methods) {
+            if (FlightGravityPatch.METHOD_DESC.equals(method.desc)) {
+                return method;
+            }
+        }
+        throw new AssertionError("no method with descriptor " + FlightGravityPatch.METHOD_DESC);
+    }
+
+    private static byte[] renameMethod(byte[] bytes, String newName) {
+        ClassNode node = read(bytes);
+        for (MethodNode method : node.methods) {
+            if (FlightGravityPatch.METHOD_NAME.equals(method.name)
+                && FlightGravityPatch.METHOD_DESC.equals(method.desc)) {
+                method.name = newName;
+            }
+        }
+        ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        return writer.toByteArray();
+    }
+
+    private static byte[] withSecondSameDescriptor(byte[] bytes, String name) {
+        ClassNode node = read(bytes);
+        MethodNode second = new MethodNode(
+            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+            name,
+            FlightGravityPatch.METHOD_DESC,
+            null,
+            null);
+        second.instructions.add(new InsnNode(Opcodes.DCONST_0));
+        second.instructions.add(new InsnNode(Opcodes.DRETURN));
+        second.maxStack = 2;
+        second.maxLocals = 1;
+        node.methods.add(second);
+        ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        return writer.toByteArray();
     }
 
     private static List<AbstractInsnNode> realInsns(MethodNode method) {

@@ -71,7 +71,7 @@ public class Config {
         + "7 = NEI's own default. Only block light is gated: a torch stops a mark, and a block under open sky is still marked. "
         + "NEI has four overlay styles (X, CONNECTED, SQUARE, PUFFERFISH); yellow and red marks are on X, CONNECTED and SQUARE, white and pink on PUFFERFISH. "
         + "The level is raised by one before it is written, so at 0, with the X, CONNECTED or SQUARE style, a marked block under open sky is yellow and one with no sky light - a cave or the Nether - stays red; PUFFERFISH uses its own white and pink pair for the same split. "
-        + "Client-side only. Tested on NEI 2.8.176-GTNH; a different NEI shape is left exactly as it ships.";
+        + "Client-side only. The patch finds the two light comparisons by bytecode shape and works on NEI 2.8.176-GTNH and 2.8.178-GTNH; another NEI shape is left exactly as it ships.";
 
     public static boolean enabled = true;
     public static String[] extraDollyClasses = new String[0];
