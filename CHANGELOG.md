@@ -9,6 +9,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/) and this 
 - **pickrank**: a player who is not an operator can no longer pick or keep the Novice tag; an operator can pick any rank /pickrank can set
 - **flight**: the shift + space hold now zeroes the tick's vertical motion instead of writing a clamp target, at the end of the hover block and only while hover mode is on — for the IC2 Quantum Chestplate and for GraviSuite's Advanced Jetpack and Advanced Nano alike. With hover off, plain jetpack flight and crouch jumps are untouched; with hover on, a crouch jump holds instead of hopping. The old edit could only cap an upward motion, so the leftover pull could still sink the player: the pull is the full 0.08 in every patched dimension, so this was the same everywhere, and Jupiter — a GalaxySpace planet whose provider declares 0.0f — is simply where it was reported. Also fixed: the boot self test compared the Moon's pull with a 1e-9 window and logged FAIL on a correct build; it now uses 1e-6, and the line says two planets (Jupiter and the Moon).
 
+## [1.13.1] - 2026-12-30
+
+### Bug Fixes
+- **patches**: locate overlay and single-method targets by shape, not name (#39) ([`f072c33`](https://github.com/koreaeatsrice/patchee/commit/f072c3373dba2ffda5e73b086ca27061beaae71f))
+- **ci**: match the real Forge mod-loader log line in the SPT probe (#37) ([`8f6ee17`](https://github.com/koreaeatsrice/patchee/commit/8f6ee175d18a943806bf2ba480866ed7101ae291))
+- **ci**: pass the notify message to the box as one base64 word (#36) ([`7c59f9a`](https://github.com/koreaeatsrice/patchee/commit/7c59f9afd54914a0e254714f30df53b46e0681a3))
+
+### Maintenance & CI
+- **workflows**: pin actions, clear zizmor findings, add workflow lint ([`f362e81`](https://github.com/koreaeatsrice/patchee/commit/f362e817b0aca932a840c8ae781dc41b63d600a1))
+
+### Contributors
+
+- @koreaeatsrice
+
+**Full changelog**: https://github.com/koreaeatsrice/patchee/compare/v1.13.0...v1.13.1
+
 ## [1.13.0] - 2026-12-13
 
 ### Features
